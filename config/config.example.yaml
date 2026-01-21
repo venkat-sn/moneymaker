@@ -1,0 +1,214 @@
+# PassiveFlow AI Trader Configuration
+# Copy this file to config.yaml and adjust settings as needed
+
+# System Configuration
+system:
+  mode: "paper"  # paper or live (IMPORTANT: Use paper for testing!)
+  log_level: "INFO"  # DEBUG, INFO, WARNING, ERROR, CRITICAL
+  data_refresh_interval: 300  # seconds (5 minutes)
+  health_check_interval: 60  # seconds (1 minute)
+  database_backup_interval: 86400  # seconds (24 hours)
+
+# Database Configuration
+database:
+  path: "database/passiveflow.db"  # Relative to project root
+  backup_directory: "backups"
+  max_backups: 30  # Keep last 30 backups
+  enable_wal: true  # Write-Ahead Logging for better concurrency
+
+# Paper Trading Configuration
+paper_trading:
+  enabled: true  # Must be true for paper mode
+  initial_capital: 1000.00  # Starting virtual capital (USDC)
+  simulate_slippage: true
+  slippage_basis_points: 10  # 0.1% slippage
+  simulate_fees: true
+  fee_basis_points: 20  # 0.2% fees (Polymarket typical)
+  liquidity_check: true  # Check if trade size is feasible
+  max_trade_size_percent: 20  # Max 20% of market liquidity per trade
+
+# Trading Platforms
+platforms:
+  polymarket:
+    enabled: true
+    priority: 1
+    api_endpoint: "https://gamma-api.polymarket.com"
+    clob_endpoint: "https://clob.polymarket.com"
+    chain_id: 137  # Polygon
+    min_liquidity: 1000  # Minimum market liquidity (USDC)
+    min_volume: 5000  # Minimum 24h volume (USDC)
+    max_resolution_days: 7  # Only trade markets resolving within 7 days
+    rate_limit_calls: 100  # Max API calls per minute
+    timeout_seconds: 30
+
+  robinhood:
+    enabled: false  # Disabled by default, optional for live mode
+    priority: 2
+    base_url: "https://api.robinhood.com"
+    timeout_seconds: 30
+    rate_limit_calls: 60
+
+# LLM Providers Configuration
+llm_providers:
+  # Local LLM on RTX 3060 Ti (PRIMARY)
+  local_rtx3060:
+    enabled: true
+    priority: 1  # Try this first
+    provider_type: "local"
+    endpoint: "http://localhost:11434"  # Ollama default
+    model: "llama3.1:8b"
+    temperature: 0.3
+    max_tokens: 1000
+    timeout_seconds: 30
+    cost_per_request: 0.0  # Free (local)
+    fallback_on_failure: true
+
+  # Local LLM on Ryzen MAX+ 395 (SECONDARY LOCAL)
+  local_ryzen:
+    enabled: false  # Set to true if you have a second machine
+    priority: 2
+    provider_type: "local"
+    endpoint: "http://192.168.1.100:11434"  # Update with actual IP
+    model: "llama3.1:70b"  # Larger model if Ryzen can handle it
+    temperature: 0.3
+    max_tokens: 1000
+    timeout_seconds: 60
+    cost_per_request: 0.0
+    fallback_on_failure: true
+
+  # Google Gemini (CLOUD BACKUP)
+  gemini:
+    enabled: true
+    priority: 3  # Fallback to cloud if local fails
+    provider_type: "cloud"
+    model: "gemini-2.0-flash-exp"
+    temperature: 0.3
+    max_tokens: 1000
+    timeout_seconds: 30
+    cost_per_request: 0.001  # ~$0.001 per request (estimate)
+    fallback_on_failure: true
+
+  # OpenAI (CLOUD BACKUP)
+  openai:
+    enabled: true
+    priority: 4  # Last resort
+    provider_type: "cloud"
+    model: "gpt-4o-mini"
+    temperature: 0.3
+    max_tokens: 1000
+    timeout_seconds: 30
+    cost_per_request: 0.002  # ~$0.002 per request (estimate)
+    fallback_on_failure: false  # Last provider, no fallback
+
+# Health Monitoring
+health_monitoring:
+  enabled: true
+  provider_health_check_interval: 300  # 5 minutes
+  platform_health_check_interval: 180  # 3 minutes
+  auto_failover: true  # Automatically switch to backup providers
+  max_consecutive_failures: 3  # Switch provider after 3 failures
+  alert_on_all_providers_down: true
+
+# Trading Strategies
+strategies:
+  weather_mundane:
+    enabled: true
+    markets_to_scan:
+      - "weather"
+      - "temperature"
+      - "precipitation"
+    min_edge_score: 0.6  # Minimum edge score from LLM (0-1)
+    position_size_percent: 1.5  # 1.5% of capital per bet
+    max_open_positions: 3
+
+  crypto_daily:
+    enabled: true
+    markets_to_scan:
+      - "bitcoin"
+      - "ethereum"
+      - "crypto"
+    min_edge_score: 0.65
+    position_size_percent: 1.0
+    max_open_positions: 2
+
+  earnings_prediction:
+    enabled: false  # Disabled by default
+    markets_to_scan:
+      - "earnings"
+      - "stock"
+    min_edge_score: 0.7
+    position_size_percent: 2.0
+    max_open_positions: 2
+
+# Risk Management
+risk_management:
+  max_total_capital_at_risk: 15  # Max 15% of capital at risk simultaneously
+  max_single_position_size: 3  # Max 3% of capital per position
+  stop_loss_percent: 30  # Close position if down 30%
+  take_profit_percent: 80  # Close position if up 80%
+  max_daily_loss_percent: 5  # Stop trading if down 5% in a day
+  max_open_positions: 10  # Total maximum open positions
+  min_capital_reserve: 200  # Keep at least $200 in reserve
+
+# Data Sources
+data_sources:
+  weather_api:
+    enabled: true
+    provider: "open-meteo"  # Free weather API
+    endpoint: "https://api.open-meteo.com/v1/forecast"
+    cache_duration: 3600  # Cache for 1 hour
+
+  crypto_prices:
+    enabled: true
+    provider: "coingecko"  # Free crypto price API
+    endpoint: "https://api.coingecko.com/api/v3"
+    cache_duration: 300  # Cache for 5 minutes
+
+  market_data:
+    enabled: true
+    provider: "polymarket"
+    refresh_interval: 300  # 5 minutes
+
+# Dashboard Configuration
+dashboard:
+  enabled: true
+  host: "127.0.0.1"  # localhost only for security
+  port: 5000
+  debug: false
+  auto_refresh_seconds: 30
+  show_paper_trading_banner: true  # Big warning when in paper mode
+  max_log_entries: 1000  # Max logs to display in UI
+  chart_history_days: 30  # Days of P&L history to show
+
+# Notifications (Optional)
+notifications:
+  telegram:
+    enabled: false  # Optional, set to true if you want alerts
+    bot_token: ""  # Set via environment variable TELEGRAM_BOT_TOKEN
+    chat_id: ""  # Set via environment variable TELEGRAM_CHAT_ID
+    notify_on_trade: true
+    notify_on_error: true
+    notify_daily_summary: true
+
+  email:
+    enabled: false
+    smtp_server: ""
+    smtp_port: 587
+    from_email: ""
+    to_email: ""
+    notify_on_critical_error: true
+
+# Performance & Optimization
+performance:
+  enable_request_caching: true
+  cache_ttl_seconds: 300
+  max_concurrent_api_calls: 5
+  database_connection_pool_size: 10
+  enable_query_logging: false  # Set true for debugging slow queries
+
+# Development & Debugging
+development:
+  enable_debug_logging: false
+  log_sql_queries: false
+  simulate_api_latency: false  # Add artificial latency for testing
+  mock_external_apis: false  # Use mock responses instead of real APIs

@@ -1,82 +1,38 @@
-PassiveFlow AI Trader: Final High-Level Design Document (24/7 Automated AI Investor System)
-Project Overview
-This system transforms vibe-coding into a resilient, semi-autonomous moneymaker, primarily focused on Polymarket (with expandability to Robinhood crypto). It operates 24/7 on home hardware, handles reboots and downtime gracefully, persists all data (trades, bets, P&L, logs), and includes a basic web frontend for passive observation. No alerts or user interventions are required unless critical (e.g., optional Telegram for emergencies like low balance). The bot autonomously manages market scanning, analysis, decisions, and executions, while the user monitors via the dashboard.
-Initial strategies emphasize short-resolution events (1-7 days max, ideally 1-3 days) to avoid capital lockup, reduce exposure to long-term uncertainties, and enable rapid compounding through high-frequency cycles. This includes mundane/low-risk edges like daily weather thresholds, crypto/finance directionals, and near-certain short-term guarantees. Based on 2026 Polymarket trends, edges include mispriced daily metrics (e.g., TSA screenings, weather highs/lows), high-visibility quick events (e.g., tweet counts over 2-3 days), and hedging in multi-outcome short markets. The bot uses rules combined with AI for adaptation, filtering out longer-dated bets automatically.
-Core Principles
+# PassiveFlow AI Trader - Production Dependencies
 
-Autonomy: No user input required; bot decides and trades based on predefined rules and AI. User role is observation-only.
-Resilience: Auto-restart on reboots, detect and log downtime (e.g., via API ping failures), and resume operations seamlessly.
-Persistence: All state (trades, positions, history) stored in a local database to survive crashes or reboots.
-Risk Management: Limit to <1-2% of capital per bet; diversify across strategies and markets.
-Monitoring: Bot self-checks connectivity (Polymarket API, internet); dashboard displays real-time status.
-Legal/Compliance: Use official APIs only; operate at small scale to avoid scrutiny. This is not financial advice—risk of loss exists.
-Seed Budget: $500–$2,000 USDC for trading + $50 gas/buffer. No extra hardware costs (use existing PC/laptop/RPi).
-Short-Resolution Focus: Prioritize markets resolving in ≤7 days (default 1-3 days) for fast turnover and quick feedback.
+# Web Framework
+flask>=3.0.0
+flask-cors>=4.0.0
 
-High-Level Architecture
-1. Infrastructure & Resilience (Home-Hosted)
+# Database & ORM
+sqlalchemy>=2.0.0
 
-Hardware/OS: Dedicated PC, laptop, or Raspberry Pi with UPS for power stability. Use Ubuntu or Windows; run as a background service (systemd or Task Scheduler) for auto-start on boot or reboot.
-Uptime/Downtime Handling:
-Health checks every 5-15 minutes: Ping Polymarket Gamma API and internet (e.g., google.com). Log failures as "downtime events" in the database.
-Auto-recovery: Pause trading if API down >30 minutes; resume upon restoration. Use watchdog tools (e.g., Python's supervisor library or OS utilities) to restart on crashes.
-Logging: Timestamped entries for uptime percentage, missed scans, and reboots (detected via last-run timestamp comparisons).
+# Trading Platform APIs
+py-clob-client>=0.20.0
+robin-stocks>=3.0.0
 
-Connectivity Monitoring: Track and display metrics like "Last scan: 5 min ago; API latency: 200ms; Uptime today: 99.8%" on the frontend.
-Tech Stack: Python for core logic, Flask for the frontend server, SQLite for the database, and JavaScript for dashboard interactivity (e.g., auto-refresh trades table).
+# Configuration & Environment
+pyyaml>=6.0
+python-dotenv>=1.0.0
 
-2. Data Persistence Layer
+# HTTP & API Clients
+requests>=2.31.0
 
-Database: SQLite (local file-based) for all data.
-Tables:
-Trades: Bet ID, market, side, amount, entry/exit price, P&L, timestamp, resolution date.
-Positions: Open bets with current status.
-Logs: Events, errors, uptime stats.
-State: Last scan time, wallet balance, system health.
+# Scheduling
+apscheduler>=3.10.0
 
-Benefits: Lightweight, no external dependencies; auto-backup via daily script (copy DB file to a folder or external drive).
-Querying: Frontend pulls real-time data, e.g., "Recent bets: YES on 'Rain in Seattle tomorrow' at 0.08, profit +$45".
+# LLM Providers
+google-generativeai>=0.3.0
+openai>=1.0.0
+anthropic>=0.7.0
 
+# Data Analysis
+pandas>=2.0.0
+numpy>=1.24.0
 
-3. Data Ingestion Layer (Monitoring)
+# Logging & Monitoring
+python-json-logger>=2.0.0
 
-Poll Polymarket APIs (Gamma for markets, CLOB for prices/orders) every 5-15 minutes.
-Filtering for Short-Resolutions: Use Gamma API's endDate field to select only markets resolving ≤7 days from now (configurable; default ≤3 days). Focus on categories like weather (daily city-specific), crypto/finance (daily up/down), sports (game outcomes), and short events (e.g., tweet counts over 48-72 hours).
-Exclusions: Ignore long-dated politics/macros (e.g., 2026 recession odds).
-Additional Sources: Weather APIs (e.g., Open-Meteo for forecasts), crypto spot prices (public APIs), news RSS, and X API for sentiment. Use Gemini API sparingly for validation (e.g., "Forecast probability for NYC high 38-39°F tomorrow?").
-Liquidity Threshold: Require >$10k-50k volume and open interest to ensure tradability.
-Robinhood Integration: Secondary for crypto diversification (e.g., BTC flips on news), using official APIs.
-
-4. Analysis & Signal Generation Layer (Decision Engine)
-
-Modular Strategies (Focused on short-term, expandable; start with 2-3):
-Weather/Mundane Daily (Primary): Buy YES at ≤0.10-0.15¢ on high-probability thresholds (forecast consensus >70-90%); buy NO at >0.45-0.55¢. Risk <$50-100; hold to next-day resolution or flip on quick corrections.
-Daily Crypto/Finance Direction: Up/down for BTC/ETH/SOL/SPX on next trading day. Use momentum rules (e.g., RSI + positive sentiment from X/news) + LLM scoring.
-Short-Event Flips: High-visibility quick markets (e.g., Elon tweet count over 2-3 days, geopolitical flashes resolving by end-of-week). Buy on news-driven mispricings; sell into FOMO peaks.
-Near-Certain Short Guarantees: Buy YES at 0.80-0.95¢ on obvious 90%+ probs (e.g., daily metrics like TSA screenings).
-Probability Ranges/Hedging: In multi-outcome shorts, buy top ranges where total cost <0.95¢; hedge proportionally.
-Spread/Liquidity Plays: Buy both sides at mid-spread in mid-volume shorts; sell loser on surges (target 25%+ profit).
-
-AI Enhancement: Use LLM (e.g., Gemini) to score edges: Feed market question, forecast/news/X data; prompt for "Mispricing score 0-10 and real probability estimate." Apply to high-volume short markets only.
-Filters: Resolution ≤7 days, positive EV (price vs. estimated prob), liquidity minimum, avoid subjective/memes. Expected hold time <3 days average.
-
-5. Execution Layer (Trading)
-
-Auto-place buys/sells via py-clob-client for Polymarket or Robinhood API.
-Persist every action to DB immediately (e.g., "Placed bet ID 123 at 17:45; resolution in 2 days").
-Exit Logic: Sell on >2x entry price (quick flips) or hold to resolution for guarantees/mundanes.
-Post-Resolution: Pull outcomes via API, calculate P&L, update DB for dashboard visibility.
-
-6. Frontend Monitoring Layer (Semi-Managed Observation)
-
-Web App: Local Flask server on port 5000 (access via http://localhost:5000).
-Dashboard Features (HTML/CSS/JS with Chart.js):
-Real-time status: Uptime %, last scan, connectivity icons (green/red).
-Trades table: Recent/open bets with columns for market, side, amount, P&L, timestamp, resolves in (days/hours), strategy type.
-Charts: P&L over time, win rate, strategy breakdown, average hold time, capital turnover.
-Logs viewer: Filterable events (e.g., "Downtime at 3AM, resumed after reboot").
-
-Interactivity: Auto-refresh every 30 seconds via JS; read-only, no inputs.
-Security: Local access only; optional basic password.
-
-Example Flask Code Snippet:Python
+# Utilities
+python-dateutil>=2.8.2
+pytz>=2023.3

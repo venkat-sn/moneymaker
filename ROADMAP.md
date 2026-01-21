@@ -1,0 +1,400 @@
+# PassiveFlow AI Trader - Development Roadmap
+
+**Project Start:** 2026-01-21
+**Estimated Duration:** 12+ weeks
+**Current Status:** Phase 1 - Foundation (Requirements Complete)
+
+---
+
+## Overview
+
+PassiveFlow AI Trader will be developed in 10 phases, with a strong emphasis on **paper trading validation** before any live deployment. The system operates autonomously 24/7 with multi-platform support and local AI inference for cost optimization.
+
+### Key Milestones
+
+1. **MVP** (Week 7): Core system operational with paper trading
+2. **Paper Trading Beta** (Week 9-11): Extended validation with real market data
+3. **Live Deployment** (Week 12+): Cautious transition to live trading with minimal capital
+
+---
+
+## Development Phases
+
+### Phase 1: Foundation (Week 1-2) 🔄 IN PROGRESS
+**Status:** Requirements Complete, Implementation Starting
+
+**Goals:**
+- Establish project structure and repository
+- Implement database schema (12 tables)
+- Create configuration management system
+- Set up logging framework
+- Define abstract interfaces
+
+**Deliverables:**
+- ✅ GitHub repository created
+- ✅ Comprehensive REQUIREMENTS.md v2.0
+- ✅ CONTEXT.md for LLM handoffs
+- ⏳ Project directory structure
+- ⏳ SQLite database with all tables
+- ⏳ Config system (YAML + .env)
+- ⏳ Abstract base classes (Platform, LLM, Strategy)
+
+**Success Criteria:**
+- Database operational with all tables
+- Config loaded and validated
+- Abstract interfaces documented
+- All code committed to git
+
+**Next Steps:**
+- Create project directories
+- Implement database initialization
+- Set up configuration loader
+
+---
+
+### Phase 2: Core Infrastructure (Week 2-3)
+**Status:** Not Started
+
+**Goals:**
+- Implement trading platform abstraction layer
+- Build multi-LLM provider system
+- Set up local LLM on RTX 3060 Ti
+- Configure health monitoring and failover
+
+**Deliverables:**
+- Trading platform abstraction (BaseTradingPlatform)
+- Polymarket platform adapter
+- LLM provider system with failover
+- Local LLM integration (Ollama/vLLM)
+- Health monitoring for all providers
+- Cost tracking per LLM provider
+
+**Success Criteria:**
+- Platform abstraction tested with Polymarket
+- Local LLM serving requests successfully
+- Automatic failover works (local → cloud)
+- Health metrics tracked in database
+
+---
+
+### Phase 3: Data Ingestion (Week 3-4)
+**Status:** Not Started
+
+**Goals:**
+- Integrate Polymarket Gamma API
+- Add external data sources (weather, crypto)
+- Implement market filtering
+- Create data refresh scheduler
+
+**Deliverables:**
+- Polymarket API integration via platform adapter
+- Weather API integration (Open-Meteo)
+- Crypto price API integration (CoinGecko)
+- Market filtering by resolution date, volume, liquidity
+- Scheduled data refresh (5-15 min intervals)
+- Platform health monitoring
+
+**Success Criteria:**
+- Market data successfully ingested from Polymarket
+- External data sources operational
+- Data stored in database with timestamps
+- Filters correctly identify short-resolution markets
+
+---
+
+### Phase 4: Analysis Engine (Week 4-6)
+**Status:** Not Started
+
+**Goals:**
+- Implement core trading strategies
+- Integrate LLM for edge scoring
+- Build signal generation pipeline
+- Add position sizing and risk management
+
+**Deliverables:**
+- BaseStrategy interface
+- WeatherMundaneStrategy implementation
+- CryptoDailyStrategy implementation
+- LLM edge scoring (with local-first preference)
+- Signal generation pipeline
+- Position sizing logic (1-2% per bet)
+- Risk management rules
+
+**Success Criteria:**
+- At least 2 strategies implemented and tested
+- LLM provides edge scores successfully
+- Valid trading signals generated
+- Local LLM handles 80%+ of requests
+- Position sizing respects risk limits
+
+---
+
+### Phase 5: Paper Trading Execution (Week 6-7)
+**Status:** Not Started
+
+**Goals:**
+- Implement paper trading mode (default)
+- Simulate order execution realistically
+- Track simulated positions and P&L
+
+**Deliverables:**
+- Paper trading mode implementation
+- Order simulation with slippage estimation
+- Liquidity checking before simulation
+- Paper position tracking
+- P&L calculation for paper trades
+- Realism enhancements (latency, partial fills)
+- Post-resolution settlement
+
+**Success Criteria:**
+- Paper trades simulated end-to-end
+- Slippage and fees estimated accurately
+- P&L tracked in dedicated tables
+- Unfeasible trades marked appropriately
+- System indistinguishable from live mode (except no real orders)
+
+---
+
+### Phase 6: Dashboard Frontend (Week 7-8)
+**Status:** Not Started
+
+**Goals:**
+- Build web dashboard for monitoring
+- Display all system metrics
+- Show LLM and platform health
+- Clear paper trading indicators
+
+**Deliverables:**
+- Flask web server
+- HTML/CSS dashboard layout
+- System status panel (with mode indicator)
+- Positions and trades tables
+- P&L charts (Chart.js)
+- LLM provider health panel
+- Trading platform health panel
+- Logs viewer with filtering
+- Auto-refresh every 30 seconds
+
+**Success Criteria:**
+- Dashboard loads in <2 seconds
+- All metrics displayed accurately
+- Paper trading mode clearly indicated
+- Real-time updates working
+- Responsive design
+
+**🎯 MVP MILESTONE:** System fully operational in paper trading mode
+
+---
+
+### Phase 7: Resilience & Production (Week 8-9)
+**Status:** Not Started
+
+**Goals:**
+- Implement 24/7 operation capabilities
+- Add auto-restart and recovery
+- Test system resilience
+
+**Deliverables:**
+- Health check scheduler
+- Auto-recovery logic
+- Watchdog process
+- systemd service / Task Scheduler setup
+- Database backup automation
+- Graceful shutdown handling
+- Crash recovery testing
+- Network failure simulation
+
+**Success Criteria:**
+- System auto-restarts on boot
+- Graceful handling of crashes
+- Network outages handled correctly
+- Backup automation working
+- 95%+ uptime in test runs
+
+---
+
+### Phase 8: Paper Trading Beta (Week 9-11) 🎯 CRITICAL PHASE
+**Status:** Not Started
+
+**Goals:**
+- Run extended paper trading for validation
+- Validate all strategies
+- Optimize performance
+- Fix bugs and edge cases
+
+**Duration:** Minimum 14 days continuous operation
+
+**Activities:**
+- Deploy system in paper trading mode
+- Monitor metrics daily
+- Validate strategy performance
+- Test LLM failover scenarios
+- Performance optimization
+- Security audit
+- Bug fixes
+
+**Success Criteria:**
+- ✅ 95%+ uptime over 14 days
+- ✅ Positive EV on 100+ paper trades
+- ✅ Win rate >55%
+- ✅ Local LLM handles >80% requests
+- ✅ Max drawdown <15%
+- ✅ Each strategy shows positive EV independently
+- ✅ No manual interventions for 48+ hours
+- ✅ All failure scenarios tested
+
+**🎯 BETA MILESTONE:** Paper trading validated, system ready for live consideration
+
+---
+
+### Phase 9: Live Deployment Preparation (Week 11-12)
+**Status:** Not Started
+
+**Goals:**
+- Prepare system for live trading
+- Add safety mechanisms
+- Final security audit
+
+**Deliverables:**
+- Optional: Robinhood platform adapter
+- Live mode safety checks
+- Confirmation prompts for live mode
+- Telegram alerts setup (optional)
+- Final security audit
+- Live mode documentation
+- Transition checklist
+
+**Success Criteria:**
+- All safety checks implemented
+- Live mode requires explicit confirmation
+- Security audit passed
+- Transition process documented
+- Dry-run successful
+
+---
+
+### Phase 10: Live Deployment (Week 12+) ⚠️ PROCEED WITH CAUTION
+**Status:** Not Started
+
+**Goals:**
+- Cautiously transition to live trading
+- Start with minimal capital
+- Gradually scale up
+
+**Initial Capital:** $100-200 USDC
+
+**Activities:**
+- Switch to live mode with user confirmation
+- Monitor continuously for 48 hours
+- Compare live vs paper performance
+- Gradually increase capital ($50-100 increments)
+- Document edge cases and surprises
+- Optimize based on live data
+
+**Success Criteria:**
+- ✅ 48 hours of stable operation
+- ✅ No critical errors or failures
+- ✅ Live results match paper predictions within 20%
+- ✅ Positive P&L over 30 days
+- ✅ Win rate >55%
+- ✅ System handles live edge cases gracefully
+
+**🎯 PRODUCTION MILESTONE:** Successful live trading with positive P&L
+
+---
+
+## Timeline Visualization
+
+```
+Week 1-2:   [████████] Phase 1: Foundation 🔄 IN PROGRESS
+Week 2-3:   [________] Phase 2: Core Infrastructure
+Week 3-4:   [________] Phase 3: Data Ingestion
+Week 4-6:   [________________] Phase 4: Analysis Engine
+Week 6-7:   [________] Phase 5: Paper Trading Execution
+Week 7-8:   [________] Phase 6: Dashboard Frontend 🎯 MVP
+Week 8-9:   [________] Phase 7: Resilience & Production
+Week 9-11:  [________________] Phase 8: Paper Trading Beta 🎯 CRITICAL
+Week 11-12: [________] Phase 9: Live Deployment Prep
+Week 12+:   [~~~~~~~~] Phase 10: Live Deployment ⚠️
+```
+
+---
+
+## Risk Management Throughout Development
+
+### Phase 1-7: Zero Financial Risk
+- All development done without real money
+- Focus on building robust, tested system
+
+### Phase 8: Paper Trading Beta (CRITICAL)
+- **Minimum 14 days validation required**
+- Must demonstrate positive EV consistently
+- All strategies validated independently
+- System resilience proven (crashes, failures)
+- **No live trading until this passes**
+
+### Phase 9-10: Gradual Live Deployment
+- Start with minimal capital ($100-200)
+- Increase only after proven success
+- Continuous monitoring and validation
+- Ready to revert to paper mode if issues arise
+
+---
+
+## Success Metrics by Phase
+
+| Phase | Key Metric | Target |
+|-------|------------|--------|
+| 1-2 | Code coverage | >60% |
+| 3 | Markets ingested/day | >100 |
+| 4 | Strategy signals/day | >20 |
+| 5 | Paper trades/day | 5-15 |
+| 6 | Dashboard load time | <2s |
+| 7 | System uptime | >95% |
+| 8 | Paper P&L | Positive EV |
+| 8 | Win rate | >55% |
+| 9 | Security audit | Pass |
+| 10 | Live P&L (30d) | Positive |
+
+---
+
+## Future Enhancements (Post-Production)
+
+**Q2 2026:**
+- Kalshi platform integration
+- Backtesting framework
+- ML-based strategies
+
+**Q3 2026:**
+- Additional crypto exchanges
+- Mobile dashboard
+- Advanced analytics
+
+**Q4 2026:**
+- Cross-platform arbitrage
+- Custom fine-tuned LLMs
+- Multi-user support
+
+---
+
+## Communication & Documentation
+
+Throughout development:
+- Update CONTEXT.md before checkpoints
+- Update TODO.md as tasks progress
+- Commit frequently with clear messages
+- Document architectural decisions
+- Write tests alongside features
+- Update ROADMAP.md at phase boundaries
+
+---
+
+## Current Status Summary
+
+**Phase:** 1 (Foundation)
+**Progress:** 30% (Requirements done, implementation starting)
+**Next Milestone:** Database and config system operational
+**Estimated Time to MVP:** 6-7 weeks
+**Estimated Time to Live Trading:** 12+ weeks (includes mandatory 14-day paper trading beta)
+
+**Last Updated:** 2026-01-21
