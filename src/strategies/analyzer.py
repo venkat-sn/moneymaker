@@ -174,8 +174,8 @@ class MarketAnalyzer:
             if not platform:
                 return []
 
-            # Fetch markets
-            markets = platform.fetch_markets(limit=100)
+            # Fetch markets (no limit parameter available)
+            markets = platform.fetch_markets()
             return markets
 
         except Exception as e:
