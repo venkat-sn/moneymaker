@@ -1,0 +1,395 @@
+"""
+Market Analyzer - Signal generation pipeline and coordinator.
+Orchestrates market scanning, strategy execution, and signal aggregation.
+"""
+
+from typing import List, Dict, Any, Optional
+from datetime import datetime, timedelta
+from decimal import Decimal
+import logging
+
+from .base import (
+    BaseStrategy,
+    MarketContext,
+    TradingSignal,
+    StrategyManager
+)
+from .weather_mundane import WeatherMundaneStrategy
+from .crypto_daily import CryptoDailyStrategy
+
+
+class MarketAnalyzer:
+    """
+    Market analyzer and signal generation coordinator.
+
+    Responsibilities:
+    - Fetch markets from trading platforms
+    - Enrich markets with external data (weather, crypto)
+    - Run strategies to generate signals
+    - Filter and rank signals by quality
+    - Apply risk management
+    """
+
+    def __init__(
+        self,
+        config: Dict[str, Any],
+        platform_manager=None,
+        data_ingestion_manager=None,
+        llm_provider_manager=None,
+        logger: Optional[logging.Logger] = None
+    ):
+        """
+        Initialize market analyzer.
+
+        Args:
+            config: Configuration dictionary
+            platform_manager: Trading platform manager
+            data_ingestion_manager: Data ingestion manager
+            llm_provider_manager: LLM provider manager
+            logger: Optional logger instance
+        """
+        self.config = config
+        self.platform_manager = platform_manager
+        self.data_ingestion_manager = data_ingestion_manager
+        self.llm_provider_manager = llm_provider_manager
+        self.logger = logger or logging.getLogger(__name__)
+
+        # Initialize strategies
+        self.strategies = self._initialize_strategies()
+        self.strategy_manager = StrategyManager(self.strategies)
+
+        # Risk management config
+        risk_config = config.get('risk_management', {})
+        self.max_total_capital_at_risk = risk_config.get('max_total_capital_at_risk', 15)
+        self.max_single_position_size = risk_config.get('max_single_position_size', 3)
+        self.max_open_positions = risk_config.get('max_open_positions', 10)
+
+        self.logger.info(
+            f"Market analyzer initialized with {len(self.strategies)} strategies"
+        )
+
+    def _initialize_strategies(self) -> List[BaseStrategy]:
+        """
+        Initialize all configured strategies.
+
+        Returns:
+            List of strategy instances
+        """
+        strategies = []
+        strategies_config = self.config.get('strategies', {})
+
+        # Weather Mundane Strategy
+        weather_config = strategies_config.get('weather_mundane', {})
+        if weather_config.get('enabled', False):
+            strategy = WeatherMundaneStrategy(weather_config)
+            if strategy.initialize():
+                strategies.append(strategy)
+                self.logger.info("Initialized WeatherMundaneStrategy")
+
+        # Crypto Daily Strategy
+        crypto_config = strategies_config.get('crypto_daily', {})
+        if crypto_config.get('enabled', False):
+            strategy = CryptoDailyStrategy(crypto_config)
+            if strategy.initialize():
+                strategies.append(strategy)
+                self.logger.info("Initialized CryptoDailyStrategy")
+
+        return strategies
+
+    def scan_and_analyze(self) -> List[TradingSignal]:
+        """
+        Scan markets and generate trading signals.
+
+        Main analysis pipeline:
+        1. Fetch markets from trading platform
+        2. Filter for relevant markets
+        3. Enrich with external data
+        4. Run strategies to generate signals
+        5. Filter and rank signals
+
+        Returns:
+            List of trading signals, ranked by quality
+        """
+        self.logger.info("Starting market scan and analysis")
+
+        # Step 1: Fetch markets from platform
+        markets = self._fetch_markets()
+        if not markets:
+            self.logger.warning("No markets fetched from platform")
+            return []
+
+        self.logger.info(f"Fetched {len(markets)} markets from platform")
+
+        # Step 2: Filter for short-resolution markets
+        filtered_markets = self._filter_markets(markets)
+        self.logger.info(f"Filtered to {len(filtered_markets)} relevant markets")
+
+        if not filtered_markets:
+            return []
+
+        # Step 3: Enrich with external data
+        enriched_markets = self._enrich_markets(filtered_markets)
+        self.logger.info(f"Enriched {len(enriched_markets)} markets with external data")
+
+        # Step 4: Convert to MarketContext objects
+        market_contexts = [
+            self._to_market_context(market) for market in enriched_markets
+        ]
+
+        # Step 5: Get LLM provider for strategies
+        llm_provider = None
+        if self.llm_provider_manager:
+            llm_provider = self.llm_provider_manager.get_provider()
+
+        # Step 6: Run strategies
+        signals = self.strategy_manager.scan_markets(
+            markets=market_contexts,
+            llm_provider=llm_provider
+        )
+
+        self.logger.info(f"Generated {len(signals)} trading signals")
+
+        # Step 7: Filter and rank signals
+        filtered_signals = self._filter_signals(signals)
+        ranked_signals = self._rank_signals(filtered_signals)
+
+        self.logger.info(f"Filtered and ranked to {len(ranked_signals)} high-quality signals")
+
+        return ranked_signals
+
+    def _fetch_markets(self) -> List[Dict[str, Any]]:
+        """
+        Fetch markets from trading platform.
+
+        Returns:
+            List of market dictionaries
+        """
+        if not self.platform_manager:
+            self.logger.warning("No platform manager available")
+            return []
+
+        try:
+            # Get active platform
+            platform = self.platform_manager.get_platform('polymarket')
+            if not platform:
+                return []
+
+            # Fetch markets
+            markets = platform.fetch_markets(limit=100)
+            return markets
+
+        except Exception as e:
+            self.logger.error(f"Error fetching markets: {e}", exc_info=True)
+            return []
+
+    def _filter_markets(self, markets: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """
+        Filter markets for relevant ones (short-resolution, good liquidity).
+
+        Args:
+            markets: List of raw market data
+
+        Returns:
+            Filtered list of markets
+        """
+        filtered = []
+        now = datetime.utcnow()
+
+        for market in markets:
+            # Check resolution time
+            end_date_str = market.get('end_date')
+            if not end_date_str:
+                continue
+
+            try:
+                end_date = datetime.fromisoformat(end_date_str.replace('Z', '+00:00'))
+                hours_until_resolution = (end_date - now).total_seconds() / 3600
+
+                # Only markets resolving within 7 days
+                if hours_until_resolution > (7 * 24) or hours_until_resolution < 1:
+                    continue
+
+            except Exception:
+                continue
+
+            # Check liquidity
+            liquidity = market.get('liquidity', 0)
+            if liquidity < 1000:  # Minimum $1000 liquidity
+                continue
+
+            # Check volume
+            volume = market.get('volume_24h', 0)
+            if volume < 500:  # Minimum $500 daily volume
+                continue
+
+            filtered.append(market)
+
+        return filtered
+
+    def _enrich_markets(self, markets: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """
+        Enrich markets with external data (weather, crypto prices).
+
+        Args:
+            markets: List of market data
+
+        Returns:
+            Markets enriched with external data
+        """
+        if not self.data_ingestion_manager:
+            return markets
+
+        # Fetch external data
+        weather_data = self.data_ingestion_manager.get_weather_data()
+        crypto_data = self.data_ingestion_manager.get_crypto_data()
+
+        # Add external data to each market
+        for market in markets:
+            market['external_data'] = {
+                'weather': weather_data,
+                'crypto': crypto_data
+            }
+
+        return markets
+
+    def _to_market_context(self, market: Dict[str, Any]) -> MarketContext:
+        """
+        Convert raw market data to MarketContext object.
+
+        Args:
+            market: Raw market dictionary
+
+        Returns:
+            MarketContext instance
+        """
+        now = datetime.utcnow()
+        end_date_str = market.get('end_date', '')
+
+        try:
+            end_date = datetime.fromisoformat(end_date_str.replace('Z', '+00:00'))
+            hours_until_resolution = (end_date - now).total_seconds() / 3600
+        except Exception:
+            end_date = now + timedelta(days=1)
+            hours_until_resolution = 24
+
+        # Extract prices (handle different formats)
+        outcome_prices = market.get('outcome_prices', [])
+        if isinstance(outcome_prices, list) and len(outcome_prices) >= 2:
+            yes_price = Decimal(str(outcome_prices[0]))
+            no_price = Decimal(str(outcome_prices[1]))
+        else:
+            yes_price = Decimal("0.5")
+            no_price = Decimal("0.5")
+
+        return MarketContext(
+            market_id=market.get('id', market.get('market_id', 'unknown')),
+            question=market.get('question', market.get('title', '')),
+            category=market.get('category', 'unknown'),
+            end_date=end_date,
+            volume_24h=Decimal(str(market.get('volume_24h', 0))),
+            liquidity=Decimal(str(market.get('liquidity', 0))),
+            current_yes_price=yes_price,
+            current_no_price=no_price,
+            hours_until_resolution=hours_until_resolution,
+            external_data=market.get('external_data', {})
+        )
+
+    def _filter_signals(self, signals: List[TradingSignal]) -> List[TradingSignal]:
+        """
+        Filter signals to remove low-quality ones.
+
+        Args:
+            signals: List of trading signals
+
+        Returns:
+            Filtered signals
+        """
+        filtered = []
+
+        for signal in signals:
+            # Must have minimum edge score (already checked by strategy, but double-check)
+            if signal.edge_score < 0.6:
+                continue
+
+            # Must have reasonable price
+            if signal.recommended_price and (
+                signal.recommended_price < Decimal("0.01") or
+                signal.recommended_price > Decimal("0.99")
+            ):
+                continue
+
+            filtered.append(signal)
+
+        return filtered
+
+    def _rank_signals(self, signals: List[TradingSignal]) -> List[TradingSignal]:
+        """
+        Rank signals by quality (edge score, signal strength).
+
+        Args:
+            signals: List of trading signals
+
+        Returns:
+            Ranked signals (best first)
+        """
+        # Sort by edge score descending
+        return sorted(signals, key=lambda s: s.edge_score, reverse=True)
+
+    def get_strategy_stats(self) -> List[Dict[str, Any]]:
+        """
+        Get statistics for all strategies.
+
+        Returns:
+            List of strategy statistics
+        """
+        return self.strategy_manager.get_strategy_stats()
+
+
+# Global singleton instance
+_market_analyzer: Optional[MarketAnalyzer] = None
+
+
+def get_market_analyzer(
+    config: Optional[Dict[str, Any]] = None,
+    platform_manager=None,
+    data_ingestion_manager=None,
+    llm_provider_manager=None,
+    logger: Optional[logging.Logger] = None
+) -> MarketAnalyzer:
+    """
+    Get or create the global market analyzer instance.
+
+    Args:
+        config: Configuration dictionary (required for first call)
+        platform_manager: Trading platform manager
+        data_ingestion_manager: Data ingestion manager
+        llm_provider_manager: LLM provider manager
+        logger: Optional logger instance
+
+    Returns:
+        MarketAnalyzer instance
+
+    Raises:
+        ValueError: If config is None and analyzer hasn't been initialized
+    """
+    global _market_analyzer
+
+    if _market_analyzer is None:
+        if config is None:
+            raise ValueError("Config required for first initialization")
+
+        _market_analyzer = MarketAnalyzer(
+            config=config,
+            platform_manager=platform_manager,
+            data_ingestion_manager=data_ingestion_manager,
+            llm_provider_manager=llm_provider_manager,
+            logger=logger
+        )
+
+    return _market_analyzer
+
+
+def reset_market_analyzer():
+    """Reset the global market analyzer (mainly for testing)."""
+    global _market_analyzer
+    _market_analyzer = None
