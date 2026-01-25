@@ -27,6 +27,17 @@ paper_trading:
   liquidity_check: true  # Check if trade size is feasible
   max_trade_size_percent: 20  # Max 20% of market liquidity per trade
 
+# Market Analysis Global Filters
+market_analysis:
+  filters:
+    min_liquidity: 1000  # Global floor (safety net)
+    min_volume: 500      # Global floor
+    min_hours_until_resolution: 0.1 # Don't trade if expiring in < 6 mins
+    max_days_until_resolution: 7    # Global cap
+    min_price: 0.01                 # Floor for valid price
+    max_price: 0.99                 # Ceiling for valid price
+    min_edge_score: 0.6             # Minimum signal strength to consider
+
 # Trading Platforms
 platforms:
   polymarket:
@@ -35,11 +46,16 @@ platforms:
     api_endpoint: "https://gamma-api.polymarket.com"
     clob_endpoint: "https://clob.polymarket.com"
     chain_id: 137  # Polygon
-    min_liquidity: 1000  # Minimum market liquidity (USDC)
-    min_volume: 5000  # Minimum 24h volume (USDC)
+    min_liquidity: 50000  # Minimum market liquidity (USDC) - Targeting rich markets
+    min_volume: 10000  # Minimum 24h volume (USDC)
     max_resolution_days: 7  # Only trade markets resolving within 7 days
     rate_limit_calls: 100  # Max API calls per minute
     timeout_seconds: 30
+    fees:
+      rate: 0.002  # 0.2%
+    slippage:
+      base_bp: 10
+      size_factor_bp_per_1k: 5
 
   robinhood:
     enabled: false  # Disabled by default, optional for live mode
@@ -50,10 +66,22 @@ platforms:
 
 # LLM Providers Configuration
 llm_providers:
-  # Local llama.cpp server (PRIMARY)
-  local_llamacpp:
+  # Google Gemini 2.5 Flash (PRIMARY - for testing)
+  gemini:
     enabled: true
     priority: 1  # Try this first
+    provider_type: "cloud"
+    model: "gemini-2.5-flash"
+    temperature: 0.3
+    max_tokens: 1000
+    timeout_seconds: 30
+    cost_per_request: 0.001  # ~$0.001 per request (estimate)
+    fallback_on_failure: true
+
+  # Local llama.cpp server (FALLBACK)
+  local_llamacpp:
+    enabled: true
+    priority: 2  # Fallback if Gemini fails
     provider_type: "local"
     endpoint: "http://omarchy.vshome:62000"  # llama.cpp server
     model: "GLM-4.7-Flash-Uncen-Hrt-NEO-CODE-MAX-imat-D_AU-Q4_K_M.gguf"  # Model running on llama.cpp
@@ -61,18 +89,6 @@ llm_providers:
     max_tokens: 1000
     timeout_seconds: 30
     cost_per_request: 0.0  # Free (local)
-    fallback_on_failure: true
-
-  # Google Gemini 2.5 Flash (CLOUD FALLBACK)
-  gemini:
-    enabled: true
-    priority: 2  # Fallback if local fails
-    provider_type: "cloud"
-    model: "gemini-2.5-flash"
-    temperature: 0.3
-    max_tokens: 1000
-    timeout_seconds: 30
-    cost_per_request: 0.001  # ~$0.001 per request (estimate)
     fallback_on_failure: false  # Last provider, no fallback
 
 # Health Monitoring
@@ -95,6 +111,13 @@ strategies:
     min_edge_score: 0.6  # Minimum edge score from LLM (0-1)
     position_size_percent: 1.5  # 1.5% of capital per bet
     max_open_positions: 3
+    scoring:
+      high_confidence_score: 0.85
+      medium_confidence_score: 0.65
+    closing:
+      close_hours_before_resolution: 6
+      take_profit_pct: 50
+      stop_loss_pct: 30
 
   crypto_daily:
     enabled: true
@@ -103,8 +126,18 @@ strategies:
       - "ethereum"
       - "crypto"
     min_edge_score: 0.65
+    max_hours_until_resolution: 168  # Allow up to 7 days (matches global max_days_until_resolution)
     position_size_percent: 1.0
     max_open_positions: 2
+    scoring:
+      strong_momentum_threshold: 5.0
+      moderate_momentum_threshold: 3.0
+      high_confidence_score: 0.80
+      medium_confidence_score: 0.65
+    closing:
+      close_hours_before_resolution: 4
+      take_profit_pct: 80
+      stop_loss_pct: 30
 
   earnings_prediction:
     enabled: false  # Disabled by default

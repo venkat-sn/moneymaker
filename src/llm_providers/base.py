@@ -298,6 +298,15 @@ class LLMProviderManager:
         # All providers failed
         return None
 
+    def get_provider(self) -> Optional[BaseLLMProvider]:
+        """
+        Get the first available provider.
+
+        Returns:
+            The first available provider, or None if no providers are available.
+        """
+        return self.providers[0] if self.providers else None
+
     def get_provider_stats(self) -> List[Dict[str, Any]]:
         """
         Get statistics for all providers.

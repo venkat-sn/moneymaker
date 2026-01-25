@@ -18,6 +18,7 @@ from .base import (
     SignalType,
     SignalStrength
 )
+from src.llm_providers.base import LLMRequest, LLMTaskType
 
 
 class CryptoDailyStrategy(BaseStrategy):
@@ -45,8 +46,12 @@ class CryptoDailyStrategy(BaseStrategy):
         """
         super().__init__(config, strategy_name="crypto_daily")
 
+        # Load sub-configs with defaults
+        self.scoring_config = config.get('scoring', {})
+        self.closing_config = config.get('closing', {})
+
         # Crypto-specific config
-        self.min_momentum_threshold = config.get('min_momentum_threshold', 3.0)  # 3% move
+        self.min_momentum_threshold = self.scoring_config.get('moderate_momentum_threshold', 3.0)
         self.max_hours_until_resolution = config.get('max_hours_until_resolution', 48)
 
         # Keywords to identify crypto markets
@@ -90,11 +95,13 @@ class CryptoDailyStrategy(BaseStrategy):
         question_lower = market_context.question.lower()
 
         # Check for crypto keywords
-        if not any(keyword in question_lower for keyword in self.crypto_keywords):
+        has_crypto_keyword = any(keyword in question_lower for keyword in self.crypto_keywords)
+        if not has_crypto_keyword:
             return False
 
         # Check resolution time (only short-term predictions)
-        if market_context.hours_until_resolution > self.max_hours_until_resolution:
+        hours_left = market_context.hours_until_resolution
+        if hours_left > self.max_hours_until_resolution:
             return False
 
         return True
@@ -119,6 +126,23 @@ class CryptoDailyStrategy(BaseStrategy):
         if not crypto_data:
             return None
 
+        # ------------------------------------------------------------------
+        # LLM-First Workflow (Primary)
+        # ------------------------------------------------------------------
+        if llm_provider:
+            try:
+                result = self._llm_analyze_market(market_context, crypto_data, llm_provider)
+                return result
+            except Exception as e:
+                # Log error and fall back to heuristic
+                import logging
+                logger = logging.getLogger(__name__)
+                logger.warning(f"LLM analysis failed, falling back to heuristics: {e}")
+
+        # ------------------------------------------------------------------
+        # Heuristic Workflow (Fallback)
+        # ------------------------------------------------------------------
+        
         # Parse the market question
         parsed_question = self._parse_crypto_question(market_context.question)
         if not parsed_question:
@@ -130,33 +154,24 @@ class CryptoDailyStrategy(BaseStrategy):
             return None
 
         # Calculate base edge score from price momentum
-        base_edge = self._calculate_momentum_edge(parsed_question, price_data)
+        base_yes_edge = self._calculate_momentum_edge(parsed_question, price_data)
 
-        # Enhance with LLM analysis if available
-        edge_score = base_edge
+        # Enhance with LLM analysis if available (secondary check)
+        yes_edge = base_yes_edge
         reasoning = f"Crypto price analysis: {price_data}"
 
-        if llm_provider:
-            try:
-                llm_edge, llm_reasoning = self._get_llm_edge_score(
-                    market_context,
-                    parsed_question,
-                    price_data,
-                    llm_provider
-                )
-                # Combine price momentum edge with LLM edge (weighted average)
-                edge_score = (base_edge * 0.5) + (llm_edge * 0.5)
-                reasoning = f"{llm_reasoning}\n\nPrice data: {price_data}"
-            except Exception as e:
-                # Fall back to base edge if LLM fails
-                reasoning += f"\n(LLM analysis unavailable: {str(e)})"
+        # Determine best side to bet on
+        if yes_edge >= 0.5:
+            edge_score = yes_edge
+            recommended_side = "YES"
+        else:
+            edge_score = 1.0 - yes_edge
+            recommended_side = "NO"
+            reasoning = f"[Betting NO due to low YES probability ({yes_edge:.2f})]\n" + reasoning
 
         # Check if edge meets minimum threshold
         if not self._meets_minimum_edge(edge_score):
             return None
-
-        # Determine which side to bet on
-        recommended_side = "YES" if parsed_question['expected_outcome'] else "NO"
 
         # Calculate position size
         capital = Decimal("1000")  # This will come from actual capital in production
@@ -184,13 +199,140 @@ class CryptoDailyStrategy(BaseStrategy):
             metadata={
                 'parsed_question': parsed_question,
                 'price_data': price_data,
-                'base_edge': base_edge,
-                'llm_enhanced': llm_provider is not None
+                'base_edge': base_yes_edge,
+                'llm_enhanced': False
             },
             generated_at=datetime.utcnow()
         )
 
         return signal
+
+    def _llm_analyze_market(
+        self, 
+        market_context: MarketContext, 
+        crypto_data: Dict[str, Any], 
+        llm_provider
+    ) -> Optional[TradingSignal]:
+        """
+        Analyze market using LLM as the primary decision engine.
+        
+        Args:
+            market_context: Market info
+            crypto_data: Raw crypto data
+            llm_provider: LLM interface
+            
+        Returns:
+            TradingSignal or None
+        """
+        import json
+        
+        # Prepare context for LLM
+        prompt = f"""You are an expert cryptocurrency trading analyst. Analyze this prediction market and provide your assessment in JSON format.
+
+MARKET:
+Question: "{market_context.question}"
+Resolution time: {market_context.hours_until_resolution:.1f} hours from now
+Current YES price: ${market_context.current_yes_price}
+Current NO price: ${market_context.current_no_price}
+
+CURRENT CRYPTO DATA:
+{json.dumps(crypto_data.get('coins', {}), indent=2)}
+
+TASK:
+1. Determine what cryptocurrency and target price the question is asking about
+2. Compare the target price to the current price
+3. Estimate the probability the condition will be TRUE when the market resolves
+4. Recommend YES if you think the probability is higher than the current YES price
+5. Recommend NO otherwise
+6. Calculate your confidence level (edge_score) from 0.0 to 1.0
+
+Respond with ONLY this JSON object, nothing else:
+{{
+    "relevant": true,
+    "asset": "BTC",
+    "condition": "Price > 110000",
+    "probability": 0.12,
+    "recommended_side": "YES",
+    "edge_score": 0.75,
+    "reasoning": "Brief explanation of your analysis"
+}}
+"""
+        # Create request object
+        request = LLMRequest(
+            prompt=prompt,
+            task_type=LLMTaskType.MARKET_ANALYSIS,
+            max_tokens=2000,  # Increased to avoid truncation
+            temperature=0.3,
+            metadata={}
+        )
+        
+        # Call LLM
+        response = llm_provider.generate(request)
+        response_text = response.text
+        
+        # Robust JSON Parsing
+        try:
+            # Remove markdown code blocks if present
+            clean_response = response_text.strip()
+            if clean_response.startswith('```'):
+                # Extract content between ``` markers
+                lines = clean_response.split('\n')
+                clean_response = '\n'.join(lines[1:-1]) if len(lines) > 2 else clean_response
+
+            # Match the first valid JSON object (greedy to get full object)
+            json_match = re.search(r'\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}', clean_response, re.DOTALL)
+            if not json_match:
+                raise ValueError(f"No JSON object found in response: {response_text[:200]}")
+
+            clean_text = json_match.group(0)
+            analysis = json.loads(clean_text)
+
+        except Exception as e:
+            import logging
+            logger = logging.getLogger(__name__)
+            logger.warning(f"LLM JSON parsing failed: {e}")
+            logger.debug(f"Response was: {response_text[:500]}")
+            return None
+
+        if not analysis.get("relevant", False):
+            return None
+            
+        edge_score = float(analysis.get("edge_score", 0))
+        
+        # Filter by edge threshold
+        if not self._meets_minimum_edge(edge_score):
+            return None
+            
+        recommended_side = analysis.get("recommended_side", "YES").upper()
+        
+        # Calculate position size
+        capital = Decimal("1000")
+        position_size = self.calculate_position_size(capital)
+        
+        # Determine price
+        if recommended_side == "YES":
+            recommended_price = market_context.current_yes_price
+        else:
+            recommended_price = market_context.current_no_price
+
+        return TradingSignal(
+            signal_id=str(uuid.uuid4()),
+            strategy_name=self.strategy_name,
+            market_id=market_context.market_id,
+            market_question=market_context.question,
+            signal_type=SignalType.BUY,
+            signal_strength=self._determine_signal_strength(edge_score),
+            edge_score=edge_score,
+            recommended_side=recommended_side,
+            recommended_price=recommended_price,
+            recommended_amount=position_size,
+            reasoning=analysis.get("reasoning", "LLM Analysis"),
+            metadata={
+                'llm_analysis': analysis,
+                'llm_enhanced': True
+            },
+            generated_at=datetime.utcnow()
+        )
 
     def should_close_position(
         self,
@@ -207,26 +349,29 @@ class CryptoDailyStrategy(BaseStrategy):
         Returns:
             True if position should be closed
         """
-        # Close if very close to resolution (< 4 hours)
-        if market_context.hours_until_resolution < 4:
+        # Close if very close to resolution
+        min_hours = self.closing_config.get('close_hours_before_resolution', 4)
+        if market_context.hours_until_resolution < min_hours:
             return True
 
-        # Close if profit target hit (> 80% gain)
+        # Close if profit target hit
+        take_profit = self.closing_config.get('take_profit_pct', 80)
         if 'current_value' in position_info and 'initial_value' in position_info:
             profit_pct = (
                 (position_info['current_value'] - position_info['initial_value']) /
                 position_info['initial_value'] * 100
             )
-            if profit_pct > 80:
+            if profit_pct > take_profit:
                 return True
 
-        # Close if stop loss hit (> 30% loss)
+        # Close if stop loss hit
+        stop_loss = self.closing_config.get('stop_loss_pct', 30)
         if 'current_value' in position_info and 'initial_value' in position_info:
             loss_pct = (
                 (position_info['initial_value'] - position_info['current_value']) /
                 position_info['initial_value'] * 100
             )
-            if loss_pct > 30:
+            if loss_pct > stop_loss:
                 return True
 
         return False
@@ -345,6 +490,12 @@ class CryptoDailyStrategy(BaseStrategy):
         question_type = parsed_question.get('type')
         current_price = price_data.get('price')
         change_24h = price_data.get('change_24h_percent', 0)
+        
+        # Load thresholds
+        strong_mom = self.scoring_config.get('strong_momentum_threshold', 5.0)
+        moderate_mom = self.scoring_config.get('moderate_momentum_threshold', 3.0)
+        high_conf = self.scoring_config.get('high_confidence_score', 0.80)
+        med_conf = self.scoring_config.get('medium_confidence_score', 0.65)
 
         if current_price is None:
             return 0.5  # No data, neutral
@@ -358,25 +509,25 @@ class CryptoDailyStrategy(BaseStrategy):
 
             if above:
                 # Betting price will be above threshold
-                if diff_pct > 5:
-                    return 0.80  # Already well above
+                if diff_pct > strong_mom:
+                    return high_conf  # Already well above
                 elif diff_pct > 2:
                     return 0.70
                 elif diff_pct > 0:
-                    return 0.65
-                elif diff_pct > -2 and change_24h > 3:
+                    return med_conf
+                elif diff_pct > -2 and change_24h > moderate_mom:
                     return 0.60  # Close below but strong upward momentum
                 else:
                     return 0.40  # Below threshold
             else:
                 # Betting price will be below threshold
-                if diff_pct < -5:
-                    return 0.80
+                if diff_pct < -strong_mom:
+                    return high_conf
                 elif diff_pct < -2:
                     return 0.70
                 elif diff_pct < 0:
-                    return 0.65
-                elif diff_pct < 2 and change_24h < -3:
+                    return med_conf
+                elif diff_pct < 2 and change_24h < -moderate_mom:
                     return 0.60  # Close above but strong downward momentum
                 else:
                     return 0.40
@@ -407,9 +558,9 @@ class CryptoDailyStrategy(BaseStrategy):
                     return 0.40
 
         # For general direction, use momentum
-        if abs(change_24h) > 5:
+        if abs(change_24h) > strong_mom:
             return 0.70  # Strong momentum
-        elif abs(change_24h) > 3:
+        elif abs(change_24h) > moderate_mom:
             return 0.65  # Moderate momentum
         else:
             return 0.55  # Weak momentum

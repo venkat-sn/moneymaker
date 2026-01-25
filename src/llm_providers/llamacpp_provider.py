@@ -119,20 +119,28 @@ class LlamaCppProvider(BaseLLMProvider):
             # Prepare parameters
             temperature = request.temperature if request.temperature is not None else self.temperature
             max_tokens = request.max_tokens if request.max_tokens is not None else self.max_tokens
+            
+            # Extract stop sequences if provided in metadata
+            stop_sequences = None
+            if request.metadata and 'stop' in request.metadata:
+                stop_sequences = request.metadata['stop']
 
-            # Make completion request (not chat)
-            response = self.client.completions.create(
+            # Make chat completion request (better for instruction-tuned models)
+            messages = [{"role": "user", "content": request.prompt}]
+            
+            response = self.client.chat.completions.create(
                 model=self.model,
-                prompt=request.prompt,
+                messages=messages,
                 temperature=temperature,
-                max_tokens=max_tokens
+                max_tokens=max_tokens,
+                stop=stop_sequences
             )
 
             # Calculate latency
             latency_ms = (time.time() - start_time) * 1000
 
             # Extract response
-            generated_text = response.choices[0].text if response.choices else ""
+            generated_text = response.choices[0].message.content if response.choices else ""
 
             # Get token usage
             usage = response.usage

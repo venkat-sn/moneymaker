@@ -67,7 +67,7 @@ class PaperTradingRunner:
         if llm_manager:
             active_provider = llm_manager.get_provider()
             if active_provider:
-                print(f"  ✓ LLM provider active: {active_provider.name}")
+                print(f"  ✓ LLM provider active: {active_provider.get_name()}")
             else:
                 print("  ⚠ No LLM provider available (data-only mode)")
         else:
@@ -83,8 +83,13 @@ class PaperTradingRunner:
             def __init__(self, platforms):
                 self.platforms = {}
                 for p in platforms:
+                    # Original key
                     key = p.get_name() if hasattr(p, 'get_name') else 'polymarket'
                     self.platforms[key] = p
+                    
+                    # Normalize keys for easier access
+                    if "Polymarket" in key:
+                        self.platforms["polymarket"] = p
 
             def get_platform(self, name):
                 return self.platforms.get(name)
@@ -176,13 +181,33 @@ class PaperTradingRunner:
         self.scan_and_log_signals()
 
         # Continuous scanning loop
+        last_scan_time = time.time()
+        
         while self.running:
             try:
-                time.sleep(scan_interval)
-                if self.running:  # Check again after sleep
-                    self.scan_and_log_signals()
+                # Sleep in short bursts to remain responsive to signals
+                for _ in range(scan_interval):
+                    if not self.running:
+                        break
+                    time.sleep(1)
+                
+                if not self.running:
+                    break
+
+                # Check if it's time to scan (in case we broke early or logic drifted)
+                # Actually, the loop structure above guarantees we waited 'scan_interval' seconds
+                # unless interrupted.
+                
+                self.scan_and_log_signals()
+                last_scan_time = time.time()
+                
             except KeyboardInterrupt:
+                print("\n  User interrupted via keyboard...")
+                self.running = False
                 break
+            except Exception as e:
+                self.logger.error(f"Unexpected error in run loop: {e}", exc_info=True)
+                time.sleep(5)  # Prevent tight error loop
 
     def shutdown(self):
         """Cleanup and shutdown."""

@@ -1,0 +1,19 @@
+[Unit]
+Description=PassiveFlow AI Trader - Backend
+After=network.target
+
+[Service]
+Type=simple
+User=venkat
+WorkingDirectory=/home/venkat/Projects/moneymaker
+Environment="PATH=/home/venkat/Projects/moneymaker/.venv/bin:/usr/local/bin:/usr/bin:/bin"
+
+ExecStart=/home/venkat/Projects/moneymaker/.venv/bin/python scripts/run_paper_trading.py
+
+Restart=on-failure
+RestartSec=10
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

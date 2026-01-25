@@ -44,6 +44,10 @@ class WeatherMundaneStrategy(BaseStrategy):
         """
         super().__init__(config, strategy_name="weather_mundane")
 
+        # Load sub-configs
+        self.scoring_config = config.get('scoring', {})
+        self.closing_config = config.get('closing', {})
+
         # Weather-specific config
         self.min_forecast_confidence = config.get('min_forecast_confidence', 0.7)
         self.max_days_ahead = config.get('max_days_ahead', 7)
@@ -202,26 +206,29 @@ class WeatherMundaneStrategy(BaseStrategy):
         Returns:
             True if position should be closed
         """
-        # Close if very close to resolution (< 6 hours)
-        if market_context.hours_until_resolution < 6:
+        # Close if very close to resolution
+        min_hours = self.closing_config.get('close_hours_before_resolution', 6)
+        if market_context.hours_until_resolution < min_hours:
             return True
 
-        # Close if profit target hit (> 50% gain)
+        # Close if profit target hit
+        take_profit = self.closing_config.get('take_profit_pct', 50)
         if 'current_value' in position_info and 'initial_value' in position_info:
             profit_pct = (
                 (position_info['current_value'] - position_info['initial_value']) /
                 position_info['initial_value'] * 100
             )
-            if profit_pct > 50:
+            if profit_pct > take_profit:
                 return True
 
-        # Close if stop loss hit (> 30% loss)
+        # Close if stop loss hit
+        stop_loss = self.closing_config.get('stop_loss_pct', 30)
         if 'current_value' in position_info and 'initial_value' in position_info:
             loss_pct = (
                 (position_info['initial_value'] - position_info['current_value']) /
                 position_info['initial_value'] * 100
             )
-            if loss_pct > 30:
+            if loss_pct > stop_loss:
                 return True
 
         return False
@@ -356,6 +363,10 @@ class WeatherMundaneStrategy(BaseStrategy):
             Edge score (0.0 to 1.0)
         """
         question_type = parsed_question.get('type')
+        
+        # Load scoring params
+        high_conf = self.scoring_config.get('high_confidence_score', 0.85)
+        med_conf = self.scoring_config.get('medium_confidence_score', 0.65)
 
         if question_type == 'temperature':
             threshold = parsed_question.get('threshold')
@@ -371,21 +382,21 @@ class WeatherMundaneStrategy(BaseStrategy):
             if above:
                 # Betting temperature will be above threshold
                 if diff > 10:
-                    return 0.85  # Very likely
+                    return high_conf  # Very likely
                 elif diff > 5:
                     return 0.75
                 elif diff > 0:
-                    return 0.65
+                    return med_conf
                 else:
                     return 0.35  # Unlikely
             else:
                 # Betting temperature will be below threshold
                 if diff < -10:
-                    return 0.85
+                    return high_conf
                 elif diff < -5:
                     return 0.75
                 elif diff < 0:
-                    return 0.65
+                    return med_conf
                 else:
                     return 0.35
 

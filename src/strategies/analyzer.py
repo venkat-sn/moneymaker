@@ -14,6 +14,7 @@ from .base import (
     TradingSignal,
     StrategyManager
 )
+from src.platforms.base import MarketInfo
 from .weather_mundane import WeatherMundaneStrategy
 from .crypto_daily import CryptoDailyStrategy
 
@@ -63,6 +64,9 @@ class MarketAnalyzer:
         self.max_total_capital_at_risk = risk_config.get('max_total_capital_at_risk', 15)
         self.max_single_position_size = risk_config.get('max_single_position_size', 3)
         self.max_open_positions = risk_config.get('max_open_positions', 10)
+
+        # Global market analysis config
+        self.global_filters = config.get('market_analysis', {}).get('filters', {})
 
         self.logger.info(
             f"Market analyzer initialized with {len(self.strategies)} strategies"
@@ -182,56 +186,73 @@ class MarketAnalyzer:
             self.logger.error(f"Error fetching markets: {e}", exc_info=True)
             return []
 
-    def _filter_markets(self, markets: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    def _filter_markets(self, markets: List[MarketInfo]) -> List[MarketInfo]:
         """
-        Filter markets for relevant ones (short-resolution, good liquidity).
+        Filter markets for relevant ones using global config.
 
         Args:
-            markets: List of raw market data
+            markets: List of MarketInfo objects
 
         Returns:
             Filtered list of markets
         """
         filtered = []
-        now = datetime.utcnow()
+
+        # Load filters from config with defaults
+        min_liq = self.global_filters.get('min_liquidity', 1000)
+        min_vol = self.global_filters.get('min_volume', 500)
+        min_hours = self.global_filters.get('min_hours_until_resolution', 0.1)
+        max_days = self.global_filters.get('max_days_until_resolution', 7)
+
+        from datetime import timezone
+        now = datetime.now(timezone.utc)
 
         for market in markets:
             # Check resolution time
-            end_date_str = market.get('end_date')
-            if not end_date_str:
+            if not market.end_date:
                 continue
 
             try:
-                end_date = datetime.fromisoformat(end_date_str.replace('Z', '+00:00'))
-                hours_until_resolution = (end_date - now).total_seconds() / 3600
+                # Ensure market.end_date is aware or now is naive to match
+                if market.end_date.tzinfo is None:
+                    # If market date is naive, assume UTC and compare with naive now
+                    compare_now = now.replace(tzinfo=None)
+                    compare_end = market.end_date
+                else:
+                    # If market date is aware, use aware now
+                    compare_now = now
+                    compare_end = market.end_date
 
-                # Only markets resolving within 7 days
-                if hours_until_resolution > (7 * 24) or hours_until_resolution < 1:
+                hours_until_resolution = (compare_end - compare_now).total_seconds() / 3600
+
+                # Filter by time
+                if hours_until_resolution > (max_days * 24) or hours_until_resolution < min_hours:
                     continue
 
-            except Exception:
+            except Exception as e:
+                self.logger.warning(f"Error checking resolution for {market.market_id}: {e}")
                 continue
 
             # Check liquidity
-            liquidity = market.get('liquidity', 0)
-            if liquidity < 1000:  # Minimum $1000 liquidity
+            if market.liquidity < min_liq:
                 continue
 
-            # Check volume
-            volume = market.get('volume_24h', 0)
-            if volume < 500:  # Minimum $500 daily volume
-                continue
+            # Check volume (allow low volume if liquidity is good)
+            if market.volume_24h < min_vol:
+                if market.liquidity < min_liq:
+                    continue
+                # Implicitly allowed if liquidity >= min_liq
 
             filtered.append(market)
 
         return filtered
 
-    def _enrich_markets(self, markets: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    def _enrich_markets(self, markets: List[MarketInfo]) -> List[MarketInfo]:
         """
         Enrich markets with external data (weather, crypto prices).
 
         Args:
-            markets: List of market data
+            markets: List of MarketInfo objects
 
         Returns:
             Markets enriched with external data
@@ -245,58 +266,52 @@ class MarketAnalyzer:
 
         # Add external data to each market
         for market in markets:
-            market['external_data'] = {
+            market.metadata['external_data'] = {
                 'weather': weather_data,
                 'crypto': crypto_data
             }
 
         return markets
 
-    def _to_market_context(self, market: Dict[str, Any]) -> MarketContext:
+    def _to_market_context(self, market: MarketInfo) -> MarketContext:
         """
-        Convert raw market data to MarketContext object.
+        Convert MarketInfo object to MarketContext object.
 
         Args:
-            market: Raw market dictionary
+            market: MarketInfo instance
 
         Returns:
             MarketContext instance
         """
-        now = datetime.utcnow()
-        end_date_str = market.get('end_date', '')
-
-        try:
-            end_date = datetime.fromisoformat(end_date_str.replace('Z', '+00:00'))
-            hours_until_resolution = (end_date - now).total_seconds() / 3600
-        except Exception:
-            end_date = now + timedelta(days=1)
-            hours_until_resolution = 24
-
-        # Extract prices (handle different formats)
-        outcome_prices = market.get('outcome_prices', [])
-        if isinstance(outcome_prices, list) and len(outcome_prices) >= 2:
-            yes_price = Decimal(str(outcome_prices[0]))
-            no_price = Decimal(str(outcome_prices[1]))
+        from datetime import timezone
+        now = datetime.now(timezone.utc)
+        
+        # Handle timezones safely
+        if market.end_date.tzinfo is None:
+            compare_now = now.replace(tzinfo=None)
+            compare_end = market.end_date
         else:
-            yes_price = Decimal("0.5")
-            no_price = Decimal("0.5")
+            compare_now = now
+            compare_end = market.end_date
+            
+        hours_until_resolution = (compare_end - compare_now).total_seconds() / 3600
 
         return MarketContext(
-            market_id=market.get('id', market.get('market_id', 'unknown')),
-            question=market.get('question', market.get('title', '')),
-            category=market.get('category', 'unknown'),
-            end_date=end_date,
-            volume_24h=Decimal(str(market.get('volume_24h', 0))),
-            liquidity=Decimal(str(market.get('liquidity', 0))),
-            current_yes_price=yes_price,
-            current_no_price=no_price,
+            market_id=market.market_id,
+            question=market.question,
+            category=market.category or "unknown",
+            end_date=market.end_date,
+            volume_24h=market.volume_24h,
+            liquidity=market.liquidity,
+            current_yes_price=market.current_yes_price or Decimal("0.5"),
+            current_no_price=market.current_no_price or Decimal("0.5"),
             hours_until_resolution=hours_until_resolution,
-            external_data=market.get('external_data', {})
+            external_data=market.metadata.get('external_data', {})
         )
 
     def _filter_signals(self, signals: List[TradingSignal]) -> List[TradingSignal]:
         """
-        Filter signals to remove low-quality ones.
+        Filter signals using global config limits.
 
         Args:
             signals: List of trading signals
@@ -305,16 +320,21 @@ class MarketAnalyzer:
             Filtered signals
         """
         filtered = []
+        
+        # Load filters
+        min_edge = self.global_filters.get('min_edge_score', 0.6)
+        min_price = Decimal(str(self.global_filters.get('min_price', 0.01)))
+        max_price = Decimal(str(self.global_filters.get('max_price', 0.99)))
 
         for signal in signals:
-            # Must have minimum edge score (already checked by strategy, but double-check)
-            if signal.edge_score < 0.6:
+            # Must have minimum edge score
+            if signal.edge_score < min_edge:
                 continue
 
             # Must have reasonable price
             if signal.recommended_price and (
-                signal.recommended_price < Decimal("0.01") or
-                signal.recommended_price > Decimal("0.99")
+                signal.recommended_price < min_price or
+                signal.recommended_price > max_price
             ):
                 continue
 

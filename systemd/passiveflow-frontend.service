@@ -1,0 +1,20 @@
+[Unit]
+Description=PassiveFlow AI Trader - Web Dashboard
+After=network.target
+
+[Service]
+Type=simple
+User=venkat
+WorkingDirectory=/home/venkat/Projects/moneymaker/web
+Environment="PATH=/home/venkat/Projects/moneymaker/.venv/bin:/usr/local/bin:/usr/bin:/bin"
+Environment="FLASK_APP=dashboard.py"
+
+ExecStart=/home/venkat/Projects/moneymaker/.venv/bin/python dashboard.py
+
+Restart=on-failure
+RestartSec=10
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

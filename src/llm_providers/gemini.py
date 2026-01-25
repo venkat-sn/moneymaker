@@ -89,10 +89,27 @@ class GeminiProvider(BaseLLMProvider):
                         max_output_tokens=10
                     )
                 )
-                if response.text:
-                    logger.info(f"Gemini provider initialized with model {self.model_name}")
-                    self._is_initialized = True
-                    return True
+                # Check if we have a valid response
+                try:
+                    text = response.text
+                    if text:
+                        logger.info(f"Gemini provider initialized with model {self.model_name}")
+                        self._is_initialized = True
+                        return True
+                except Exception:
+                    # If response.text fails (e.g. safety filter), check parts directly or finish_reason
+                    if response.candidates and response.candidates[0].finish_reason:
+                        logger.warning(
+                            f"Gemini initialization: Response blocked/stopped "
+                            f"(reason: {response.candidates[0].finish_reason})"
+                        )
+                        # Consider initialized if we reached the API, even if blocked
+                        self._is_initialized = True 
+                        return True
+                        
+                logger.error("Gemini test request returned empty response")
+                return False
+                
             except Exception as e:
                 logger.error(f"Gemini test request failed: {e}")
                 return False
@@ -124,6 +141,8 @@ class GeminiProvider(BaseLLMProvider):
             temperature = request.temperature if request.temperature is not None else self.temperature
             max_tokens = request.max_tokens if request.max_tokens is not None else self.max_tokens
 
+            logger.info(f"Gemini request: temp={temperature}, max_tokens={max_tokens}")
+
             generation_config = GenerationConfig(
                 temperature=temperature,
                 max_output_tokens=max_tokens
@@ -138,8 +157,24 @@ class GeminiProvider(BaseLLMProvider):
             # Calculate latency
             latency_ms = (time.time() - start_time) * 1000
 
-            # Extract text
-            generated_text = response.text if response.text else ""
+            # Debug: Check response structure
+            if response.candidates:
+                cand = response.candidates[0]
+                logger.info(f"Gemini finish_reason: {cand.finish_reason}")
+                if cand.finish_reason != 1:  # 1 = STOP (normal completion)
+                    logger.warning(f"Gemini stopped early: reason={cand.finish_reason}, safety={cand.safety_ratings}")
+
+            # Extract text and debug info
+            try:
+                generated_text = response.text if response.text else ""
+            except Exception as e:
+                # Response might be blocked or incomplete
+                logger.warning(f"Failed to get response.text: {e}")
+                if response.candidates:
+                    cand = response.candidates[0]
+                    logger.warning(f"Candidate finish_reason: {cand.finish_reason}")
+                    logger.warning(f"Candidate safety_ratings: {cand.safety_ratings}")
+                generated_text = ""
 
             # Get token usage (Gemini provides this in usage_metadata)
             usage = response.usage_metadata

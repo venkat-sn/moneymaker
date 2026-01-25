@@ -130,9 +130,11 @@ class PolymarketPlatform(BaseTradingPlatform):
 
             # Fetch markets from Gamma API
             params = {
-                "limit": 100,
-                "active": "true",  # Only active markets
-                "closed": "false"   # Not yet closed
+                "limit": 300,
+                "active": "true",
+                "closed": "false",
+                "order": "liquidity",
+                "ascending": "false"
             }
 
             response = requests.get(
@@ -143,6 +145,7 @@ class PolymarketPlatform(BaseTradingPlatform):
             response.raise_for_status()
 
             markets_data = response.json()
+            logger.info(f"API returned {len(markets_data)} raw markets")
             markets = []
 
             # Filter and convert to MarketInfo
@@ -155,10 +158,16 @@ class PolymarketPlatform(BaseTradingPlatform):
 
                     # Apply filters
                     if market_info.liquidity < min_liq:
+                        logger.debug(f"Market {market_info.market_id} filtered out: liquidity {market_info.liquidity} < {min_liq}")
                         continue
 
                     if market_info.volume_24h < self.min_volume:
-                        continue
+                        # Allow low volume if liquidity is good (e.g. new markets)
+                        if market_info.liquidity >= min_liq:
+                            logger.debug(f"Market {market_info.market_id} kept despite low volume ({market_info.volume_24h}) due to valid liquidity")
+                        else:
+                            logger.debug(f"Market {market_info.market_id} filtered out: volume {market_info.volume_24h} < {self.min_volume} and low liquidity")
+                            continue
 
                     # Check resolution date
                     # Handle both timezone-aware and naive datetimes
@@ -169,21 +178,30 @@ class PolymarketPlatform(BaseTradingPlatform):
 
                     days_until_resolution = (market_info.end_date - now).days
                     if days_until_resolution > max_days:
+                        logger.debug(f"Market {market_info.market_id} filtered out: resolution {days_until_resolution} days > {max_days} days")
                         continue
 
                     if days_until_resolution < 0:
+                        logger.debug(f"Market {market_info.market_id} filtered out: already resolved")
                         continue  # Already resolved
 
                     # Category filter
                     if category and market_info.category:
                         if category.lower() not in market_info.category.lower():
+                            logger.debug(f"Market {market_info.market_id} filtered out: category '{market_info.category}' mismatch")
                             continue
+                    
+                    # Log kept market details
+                    logger.info(
+                        f"Kept Market: {market_info.question[:60]}... | "
+                        f"Liq: ${market_info.liquidity:,.0f} | "
+                        f"End: {market_info.end_date.strftime('%Y-%m-%d %H:%M')}"
+                    )
 
                     markets.append(market_info)
 
                 except Exception as e:
                     logger.warning(f"Failed to parse market: {e}")
-                    continue
 
             logger.info(
                 f"Fetched {len(markets)} markets from Polymarket "
