@@ -50,54 +50,29 @@ platforms:
 
 # LLM Providers Configuration
 llm_providers:
-  # Local LLM on RTX 3060 Ti (PRIMARY)
-  local_rtx3060:
+  # Local llama.cpp server (PRIMARY)
+  local_llamacpp:
     enabled: true
     priority: 1  # Try this first
     provider_type: "local"
-    endpoint: "http://localhost:11434"  # Ollama default
-    model: "llama3.1:8b"
+    endpoint: "http://omarchy.vshome:62000"  # llama.cpp server
+    model: "GLM-4.7-Flash-Uncen-Hrt-NEO-CODE-MAX-imat-D_AU-Q4_K_M.gguf"  # Model running on llama.cpp
     temperature: 0.3
     max_tokens: 1000
     timeout_seconds: 30
     cost_per_request: 0.0  # Free (local)
     fallback_on_failure: true
 
-  # Local LLM on Ryzen MAX+ 395 (SECONDARY LOCAL)
-  local_ryzen:
-    enabled: false  # Set to true if you have a second machine
-    priority: 2
-    provider_type: "local"
-    endpoint: "http://192.168.1.100:11434"  # Update with actual IP
-    model: "llama3.1:70b"  # Larger model if Ryzen can handle it
-    temperature: 0.3
-    max_tokens: 1000
-    timeout_seconds: 60
-    cost_per_request: 0.0
-    fallback_on_failure: true
-
-  # Google Gemini (CLOUD BACKUP)
+  # Google Gemini 2.5 Flash (CLOUD FALLBACK)
   gemini:
     enabled: true
-    priority: 3  # Fallback to cloud if local fails
+    priority: 2  # Fallback if local fails
     provider_type: "cloud"
-    model: "gemini-2.0-flash-exp"
+    model: "gemini-2.5-flash"
     temperature: 0.3
     max_tokens: 1000
     timeout_seconds: 30
     cost_per_request: 0.001  # ~$0.001 per request (estimate)
-    fallback_on_failure: true
-
-  # OpenAI (CLOUD BACKUP)
-  openai:
-    enabled: true
-    priority: 4  # Last resort
-    provider_type: "cloud"
-    model: "gpt-4o-mini"
-    temperature: 0.3
-    max_tokens: 1000
-    timeout_seconds: 30
-    cost_per_request: 0.002  # ~$0.002 per request (estimate)
     fallback_on_failure: false  # Last provider, no fallback
 
 # Health Monitoring

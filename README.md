@@ -23,55 +23,19 @@ PassiveFlow is an autonomous trading bot designed to operate 24/7 on home hardwa
 
 ## Quick Start
 
-### Prerequisites
+**For detailed setup and running instructions, see [QUICK_START.md](QUICK_START.md)**
 
-- Python 3.10 or higher
-- Polymarket account with USDC balance
-- API keys (Polymarket, Gemini)
-- Stable internet connection
-
-### Installation
+The system works immediately in paper trading mode without any API keys:
 
 ```bash
-# Clone the repository
-git clone https://github.com/yourusername/moneymaker.git
-cd moneymaker
+# Activate virtual environment
+source .venv/bin/activate
 
-# Create virtual environment
-python -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
-
-# Install dependencies
-pip install -r requirements.txt
-
-# Set up configuration
-cp config/config.example.yaml config/config.yaml
-# Edit config.yaml with your API keys and settings
+# Run paper trading (no API keys needed!)
+python scripts/run_paper_trading.py
 ```
 
-### Configuration
-
-Create a `.env` file in the project root:
-
-```env
-POLYMARKET_API_KEY=your_api_key_here
-POLYMARKET_PRIVATE_KEY=your_private_key_here
-GEMINI_API_KEY=your_gemini_key_here
-FLASK_SECRET_KEY=random_secret_key_here
-```
-
-### Running the System
-
-```bash
-# Paper trading mode (recommended for testing)
-python src/main.py --paper-trading
-
-# Live trading mode
-python src/main.py
-
-# Access dashboard
-# Open browser to http://localhost:5000
-```
+That's it! The system will scan markets every 5 minutes and generate signals when opportunities are found.
 
 ## Project Status
 
@@ -117,12 +81,10 @@ See [ROADMAP.md](ROADMAP.md) for detailed development timeline and [REQUIREMENTS
 
 ## Documentation
 
-- [REQUIREMENTS.md](REQUIREMENTS.md) - Complete system requirements and specifications
-- [ROADMAP.md](ROADMAP.md) - Development phases and milestones
-- [CONTEXT.md](CONTEXT.md) - Current state and handoff information (for LLM collaborators)
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) - Technical architecture deep-dive
-- [docs/STRATEGIES.md](docs/STRATEGIES.md) - Trading strategy documentation
-- [docs/API.md](docs/API.md) - API integration details
+- **[QUICK_START.md](QUICK_START.md)** - How to run the system (start here!)
+- **[REQUIREMENTS.md](REQUIREMENTS.md)** - Complete system requirements and specifications
+- **[ROADMAP.md](ROADMAP.md)** - Development phases, current status, and detailed tasks
+- **[INTEGRATION_TEST_RESULTS.md](INTEGRATION_TEST_RESULTS.md)** - Latest test results
 
 ## Development Phases
 
@@ -176,11 +138,81 @@ MIT License - See [LICENSE](LICENSE) file for details
 - Regular security audits of dependencies
 - Encrypted storage for wallet credentials
 
+## Development
+
+### Package Management
+
+**Always use `uv` for package management** (not pip/pip3/venv):
+
+```bash
+# Create virtual environment
+uv venv
+
+# Install dependencies
+uv pip install -r requirements.txt
+
+# Add new package
+uv pip install <package>
+
+# Activate environment
+source .venv/bin/activate
+```
+
+### Python Environment
+
+- Python 3.12+ preferred
+- Use type hints throughout
+- Follow PEP 8 style guide
+
+### Testing
+
+- Framework: pytest
+- Target coverage: 60%+
+- Run tests: `pytest tests/`
+
+### Git Workflow
+
+- Commit frequently with clear messages
+- Never commit `.env` files (in .gitignore)
+- Keep ROADMAP.md updated at phase boundaries
+
+### Development Preferences
+
+When working on this codebase:
+
+- **No comments unless necessary** - Write self-documenting code with clear variable/function names
+- **Minimal abstraction** - Don't create utilities or helpers unless there's clear reuse (3+ times)
+- **Test meaningful behavior** - Focus on integration tests over unit tests; test user-facing behavior
+- **Simple solutions** - Avoid over-engineering; solve the immediate problem
+- **Clean code practices**:
+  - Clear, descriptive names
+  - Small, focused functions
+  - Consistent formatting (handled by Prettier/Black)
+  - Type safety (TypeScript strict mode for JS, Python type hints)
+
+**Code Style:**
+- Prefer async/await over callbacks
+- Use modern language features (ES6+, Python 3.10+)
+- Follow existing patterns in the codebase
+- Let formatters handle style (Black, Prettier)
+
+**Testing Philosophy:**
+- Write integration tests that validate end-to-end behavior
+- Mock external dependencies (APIs, databases) when necessary
+- Prefer testing observable behavior over implementation details
+- Run tests before committing: `pytest tests/`
+
+**Documentation:**
+- Keep documentation close to the code it describes
+- Update docs when changing behavior
+- Focus on "why" over "what" in comments (when needed)
+- Maintain REQUIREMENTS.md as the source of truth for specifications
+
 ## Support
 
 For issues and questions:
 - Open an issue on GitHub
-- See documentation in `/docs` directory
+- See documentation: [QUICK_START.md](QUICK_START.md), [REQUIREMENTS.md](REQUIREMENTS.md), [ROADMAP.md](ROADMAP.md)
 
 ## Acknowledgments
 
@@ -190,6 +222,6 @@ For issues and questions:
 
 ---
 
-**Status**: 🚧 In Active Development
-**Last Updated**: 2026-01-21
+**Status**: 🚧 Phase 4 Complete - Ready for Paper Trading
+**Last Updated**: 2026-01-22
 **Version**: 0.1.0-alpha

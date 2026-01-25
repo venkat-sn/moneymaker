@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}PassiveFlow AI Trader{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    {% block extra_css %}{% endblock %}
+</head>
+<body>
+    <header>
+        <div class="container">
+            <h1>🎯 PassiveFlow AI Trader</h1>
+            {% if mode == 'paper' %}
+            <div class="paper-mode-banner">
+                📋 PAPER TRADING MODE - No Real Money At Risk
+            </div>
+            {% endif %}
+        </div>
+    </header>
+
+    <nav>
+        <div class="container">
+            <a href="/" class="active">Dashboard</a>
+            <span class="mode-indicator mode-{{ mode }}">{{ mode.upper() }} MODE</span>
+        </div>
+    </nav>
+
+    <main>
+        <div class="container">
+            {% block content %}{% endblock %}
+        </div>
+    </main>
+
+    <footer>
+        <div class="container">
+            <p>PassiveFlow AI Trader &copy; 2026 | Last Updated: <span id="last-update"></span></p>
+        </div>
+    </footer>
+
+    <script>
+        // Auto-refresh every 30 seconds
+        setInterval(() => {
+            location.reload();
+        }, 30000);
+
+        // Update last update time
+        document.getElementById('last-update').textContent = new Date().toLocaleTimeString();
+    </script>
+
+    {% block extra_js %}{% endblock %}
+</body>
+</html>

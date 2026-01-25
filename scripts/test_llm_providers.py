@@ -142,29 +142,24 @@ def print_setup_instructions():
     print_section("Setup Instructions")
 
     print("""
-To use local LLM (Ollama) - RECOMMENDED for cost savings:
+To use local LLM (llama.cpp or Ollama) - RECOMMENDED for cost savings:
 
-  1. Install Ollama:
+  1. Make sure your llama.cpp server is running
+     Check: curl http://omarchy.vshome:62000/health
+
+  2. Or install Ollama locally:
      curl -fsSL https://ollama.com/install.sh | sh
-
-  2. Download a model (e.g., Llama 3.1 8B):
      ollama pull llama3.1:8b
 
   3. Verify it's running:
      ollama list
      curl http://localhost:11434/api/tags
 
-  4. Restart this test script
-
 To use cloud LLM providers (backup):
 
   Gemini (Google):
     - Get API key: https://aistudio.google.com/app/apikey
-    - Add to .env: GEMINI_API_KEY=your_key_here
-
-  OpenAI:
-    - Get API key: https://platform.openai.com/api-keys
-    - Add to .env: OPENAI_API_KEY=your_key_here
+    - Add to bashrc: export GEMINI_API_KEY=your_key_here
 
 Note: Local LLM is FREE and should be your primary provider!
     """)

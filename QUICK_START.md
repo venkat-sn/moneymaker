@@ -13,8 +13,8 @@
 - ✅ Dependencies installed (already done)
 
 **Optional (for enhanced LLM edge scoring):**
-- Local Ollama (free) OR
-- Gemini/OpenAI API key (paid)
+- Local llama.cpp server (free, recommended) OR
+- Gemini API key (paid, fallback)
 
 ---
 
@@ -126,57 +126,42 @@ grep "trading signal" logs/passiveflow_$(date +%Y%m%d).log
 
 For better signal quality, add an LLM provider:
 
-### Option A: Local Ollama (FREE, Recommended)
+### Option A: Local llama.cpp Server (FREE, Primary)
 
-1. Install Ollama:
+The system is configured to use a llama.cpp server at `http://omarchy.vshome:62000`
+
+1. Make sure your llama.cpp server is running:
 ```bash
-curl -fsSL https://ollama.com/install.sh | sh
+curl http://omarchy.vshome:62000/health
 ```
 
-2. Download model:
-```bash
-ollama pull llama3.1:8b
-```
-
-3. Run Ollama (in separate terminal):
-```bash
-ollama serve
-```
-
-4. Restart paper trading runner
+2. Run paper trading:
 ```bash
 python scripts/run_paper_trading.py
 ```
 
-You'll now see: `✓ LLM provider active: local_rtx3060`
+You'll now see: `✓ LLM provider active: local_llamacpp`
 
-### Option B: Gemini API (PAID, ~$0.001/request)
+### Option B: Gemini 2.5 Flash (PAID, Fallback, ~$0.001/request)
 
 1. Get API key: https://aistudio.google.com/apikey
 
-2. Set environment variable:
+2. Add to your bashrc (already done if configured):
 ```bash
 export GEMINI_API_KEY="your-key-here"
 ```
 
-3. Run paper trading:
+3. Reload bashrc or start new terminal:
+```bash
+source ~/.bashrc
+```
+
+4. Run paper trading:
 ```bash
 python scripts/run_paper_trading.py
 ```
 
-### Option C: OpenAI API (PAID, ~$0.002/request)
-
-1. Get API key: https://platform.openai.com/api-keys
-
-2. Set environment variable:
-```bash
-export OPENAI_API_KEY="your-key-here"
-```
-
-3. Run paper trading:
-```bash
-python scripts/run_paper_trading.py
-```
+The system will automatically fallback to Gemini if llama.cpp is unavailable.
 
 ---
 

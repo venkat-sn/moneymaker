@@ -930,7 +930,7 @@ Paper trading mode is the **default operational mode during beta evaluation**. T
 
 ### For Future LLM Collaborators
 
-**Project Context Document:** `CONTEXT.md`
+**Project Context Document:** `ROADMAP.md` (Current State & Handoff Notes section)
 - Current system state and recent changes
 - Active bugs and known issues
 - Performance metrics and benchmarks
@@ -955,9 +955,9 @@ Paper trading mode is the **default operational mode during beta evaluation**. T
 - Security audit checklist for sensitive changes
 
 **Handoff Checklist:**
-- [ ] Update CONTEXT.md with current state
+- [ ] Update ROADMAP.md Current State & Handoff Notes section
 - [ ] Document any breaking changes
-- [ ] List pending tasks in TODO.md
+- [ ] Update ROADMAP.md Detailed Task Tracking section
 - [ ] Export recent logs and performance metrics
 - [ ] Verify all tests passing
 - [ ] Update requirements.txt with dependencies

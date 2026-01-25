@@ -1,0 +1,283 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard - PassiveFlow AI Trader{% endblock %}
+
+{% block content %}
+
+<div class="dashboard-grid">
+    <!-- System Status -->
+    <section class="card">
+        <h2>🖥️ System Status</h2>
+        <div id="system-status" class="loading">Loading...</div>
+    </section>
+
+    <!-- Portfolio Summary -->
+    <section class="card">
+        <h2>💰 Portfolio</h2>
+        <div id="portfolio-summary" class="loading">Loading...</div>
+    </section>
+
+    <!-- Performance Metrics -->
+    <section class="card">
+        <h2>📊 Performance</h2>
+        <div id="performance-metrics" class="loading">Loading...</div>
+    </section>
+</div>
+
+<!-- Open Positions -->
+<section class="card">
+    <h2>📈 Open Positions</h2>
+    <div id="open-positions" class="loading">Loading...</div>
+</section>
+
+<!-- Recent Trades -->
+<section class="card">
+    <h2>📝 Recent Trades</h2>
+    <div id="recent-trades" class="loading">Loading...</div>
+</section>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// Fetch and update system status
+async function updateSystemStatus() {
+    try {
+        const response = await fetch('/api/status');
+        const data = await response.json();
+
+        let html = '<div class="status-grid">';
+
+        // LLM Providers
+        html += '<div class="status-item"><h3>LLM Providers</h3>';
+        data.llm_providers.forEach(provider => {
+            const statusIcon = provider.available ? '✓' : '✗';
+            const statusClass = provider.available ? 'status-ok' : 'status-error';
+            html += `<div class="${statusClass}">${statusIcon} ${provider.name} (${provider.type}) - ${provider.latency_ms.toFixed(0)}ms</div>`;
+        });
+        html += '</div>';
+
+        // Platforms
+        html += '<div class="status-item"><h3>Trading Platforms</h3>';
+        data.platforms.forEach(platform => {
+            const statusIcon = platform.available ? '✓' : '✗';
+            const statusClass = platform.available ? 'status-ok' : 'status-error';
+            html += `<div class="${statusClass}">${statusIcon} ${platform.name} - ${platform.latency_ms.toFixed(0)}ms</div>`;
+        });
+        html += '</div>';
+
+        html += '</div>';
+
+        document.getElementById('system-status').innerHTML = html;
+    } catch (error) {
+        document.getElementById('system-status').innerHTML = '<div class="error">Failed to load status</div>';
+    }
+}
+
+// Fetch and update portfolio
+async function updatePortfolio() {
+    try {
+        const response = await fetch('/api/portfolio');
+        const data = await response.json();
+
+        const totalReturnClass = data.total_pnl >= 0 ? 'profit' : 'loss';
+
+        const html = `
+            <div class="portfolio-grid">
+                <div class="metric">
+                    <div class="metric-label">Total Capital</div>
+                    <div class="metric-value">$${data.total_capital.toFixed(2)}</div>
+                </div>
+                <div class="metric">
+                    <div class="metric-label">Available</div>
+                    <div class="metric-value">$${data.available_capital.toFixed(2)}</div>
+                </div>
+                <div class="metric">
+                    <div class="metric-label">At Risk</div>
+                    <div class="metric-value">$${data.capital_at_risk.toFixed(2)}</div>
+                </div>
+                <div class="metric">
+                    <div class="metric-label">Open Positions</div>
+                    <div class="metric-value">${data.open_positions}</div>
+                </div>
+                <div class="metric">
+                    <div class="metric-label">Total P/L</div>
+                    <div class="metric-value ${totalReturnClass}">$${data.total_pnl.toFixed(2)}</div>
+                </div>
+                <div class="metric">
+                    <div class="metric-label">Return %</div>
+                    <div class="metric-value ${totalReturnClass}">${data.total_return_percent.toFixed(2)}%</div>
+                </div>
+            </div>
+        `;
+
+        document.getElementById('portfolio-summary').innerHTML = html;
+    } catch (error) {
+        document.getElementById('portfolio-summary').innerHTML = '<div class="error">Failed to load portfolio</div>';
+    }
+}
+
+// Fetch and update performance metrics
+async function updatePerformance() {
+    try {
+        const response = await fetch('/api/performance');
+        const data = await response.json();
+
+        const html = `
+            <div class="performance-grid">
+                <div class="metric">
+                    <div class="metric-label">Total Trades</div>
+                    <div class="metric-value">${data.total_trades}</div>
+                </div>
+                <div class="metric">
+                    <div class="metric-label">Win Rate</div>
+                    <div class="metric-value">${data.win_rate.toFixed(1)}%</div>
+                </div>
+                <div class="metric">
+                    <div class="metric-label">Avg Win</div>
+                    <div class="metric-value profit">$${data.avg_win.toFixed(2)}</div>
+                </div>
+                <div class="metric">
+                    <div class="metric-label">Avg Loss</div>
+                    <div class="metric-value loss">$${data.avg_loss.toFixed(2)}</div>
+                </div>
+            </div>
+        `;
+
+        document.getElementById('performance-metrics').innerHTML = html;
+    } catch (error) {
+        document.getElementById('performance-metrics').innerHTML = '<div class="error">Failed to load performance</div>';
+    }
+}
+
+// Fetch and update open positions
+async function updatePositions() {
+    try {
+        const response = await fetch('/api/positions');
+        const positions = await response.json();
+
+        if (positions.length === 0) {
+            document.getElementById('open-positions').innerHTML = '<div class="no-data">No open positions</div>';
+            return;
+        }
+
+        let html = `
+            <table>
+                <thead>
+                    <tr>
+                        <th>Market ID</th>
+                        <th>Side</th>
+                        <th>Entry</th>
+                        <th>Current</th>
+                        <th>Amount</th>
+                        <th>P/L</th>
+                        <th>P/L %</th>
+                        <th>Strategy</th>
+                        <th>Opened</th>
+                    </tr>
+                </thead>
+                <tbody>
+        `;
+
+        positions.forEach(pos => {
+            const pnlClass = pos.unrealized_pnl >= 0 ? 'profit' : 'loss';
+            const openedDate = new Date(pos.opened_at).toLocaleString();
+
+            html += `
+                <tr>
+                    <td>${pos.market_id}</td>
+                    <td><span class="badge">${pos.side}</span></td>
+                    <td>$${pos.entry_price.toFixed(4)}</td>
+                    <td>$${pos.current_price.toFixed(4)}</td>
+                    <td>$${pos.amount.toFixed(2)}</td>
+                    <td class="${pnlClass}">$${pos.unrealized_pnl.toFixed(2)}</td>
+                    <td class="${pnlClass}">${pos.pnl_percent.toFixed(1)}%</td>
+                    <td>${pos.strategy}</td>
+                    <td>${openedDate}</td>
+                </tr>
+            `;
+        });
+
+        html += '</tbody></table>';
+
+        document.getElementById('open-positions').innerHTML = html;
+    } catch (error) {
+        document.getElementById('open-positions').innerHTML = '<div class="error">Failed to load positions</div>';
+    }
+}
+
+// Fetch and update recent trades
+async function updateTrades() {
+    try {
+        const response = await fetch('/api/trades');
+        const trades = await response.json();
+
+        if (trades.length === 0) {
+            document.getElementById('recent-trades').innerHTML = '<div class="no-data">No trades yet</div>';
+            return;
+        }
+
+        let html = `
+            <table>
+                <thead>
+                    <tr>
+                        <th>Time</th>
+                        <th>Action</th>
+                        <th>Side</th>
+                        <th>Market ID</th>
+                        <th>Price</th>
+                        <th>Amount</th>
+                        <th>Shares</th>
+                        <th>Slippage</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+        `;
+
+        trades.slice(0, 20).forEach(trade => {
+            const timestamp = new Date(trade.timestamp).toLocaleString();
+            const actionClass = trade.action.toLowerCase();
+            const statusIcon = trade.feasible ? '✓' : '✗';
+            const statusClass = trade.feasible ? 'status-ok' : 'status-error';
+
+            html += `
+                <tr>
+                    <td>${timestamp}</td>
+                    <td><span class="badge ${actionClass}">${trade.action}</span></td>
+                    <td>${trade.side}</td>
+                    <td>${trade.market_id.substring(0, 20)}...</td>
+                    <td>$${trade.price.toFixed(4)}</td>
+                    <td>$${trade.amount.toFixed(2)}</td>
+                    <td>${trade.shares.toFixed(2)}</td>
+                    <td>${(trade.slippage * 100).toFixed(2)}%</td>
+                    <td class="${statusClass}">${statusIcon}</td>
+                </tr>
+            `;
+        });
+
+        html += '</tbody></table>';
+
+        document.getElementById('recent-trades').innerHTML = html;
+    } catch (error) {
+        document.getElementById('recent-trades').innerHTML = '<div class="error">Failed to load trades</div>';
+    }
+}
+
+// Update all data
+function updateAll() {
+    updateSystemStatus();
+    updatePortfolio();
+    updatePerformance();
+    updatePositions();
+    updateTrades();
+    document.getElementById('last-update').textContent = new Date().toLocaleTimeString();
+}
+
+// Initial load
+updateAll();
+
+// Auto-refresh every 30 seconds
+setInterval(updateAll, 30000);
+</script>
+{% endblock %}

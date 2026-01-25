@@ -9,6 +9,7 @@ from src.core.config import get_config
 from src.core.logger import get_logger
 from src.llm_providers.base import BaseLLMProvider, LLMProviderManager
 from src.llm_providers.local_ollama import LocalOllamaProvider
+from src.llm_providers.llamacpp_provider import LlamaCppProvider
 from src.llm_providers.gemini import GeminiProvider
 from src.llm_providers.openai_provider import OpenAIProvider
 
@@ -87,8 +88,7 @@ def _create_provider(
     """
     # Map provider names to classes
     provider_classes = {
-        'local_rtx3060': LocalOllamaProvider,
-        'local_ryzen': LocalOllamaProvider,
+        'local_llamacpp': LlamaCppProvider,  # llama.cpp with OpenAI-compatible API
         'local_ollama': LocalOllamaProvider,
         'gemini': GeminiProvider,
         'openai': OpenAIProvider,

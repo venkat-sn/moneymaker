@@ -7,7 +7,6 @@ import os
 import yaml
 from pathlib import Path
 from typing import Dict, Any, Optional
-from dotenv import load_dotenv
 
 
 class ConfigError(Exception):
@@ -37,8 +36,8 @@ class Config:
             config_path: Optional path to config file.
                         Defaults to config/config.yaml in project root.
         """
-        # Load environment variables from .env file
-        load_dotenv()
+        # Environment variables are loaded from bashrc/system environment
+        # No need for .env file loading
 
         # Determine project root
         self.project_root = Path(__file__).parent.parent.parent
@@ -91,16 +90,10 @@ class Config:
             self._set_nested('platforms.polymarket.private_key', polymarket_key)
         if gemini_key := os.getenv('GEMINI_API_KEY'):
             self._set_nested('llm_providers.gemini.api_key', gemini_key)
-        if openai_key := os.getenv('OPENAI_API_KEY'):
-            self._set_nested('llm_providers.openai.api_key', openai_key)
-        if anthropic_key := os.getenv('ANTHROPIC_API_KEY'):
-            self._set_nested('llm_providers.anthropic.api_key', anthropic_key)
 
-        # Ollama endpoints
-        if ollama_endpoint := os.getenv('OLLAMA_ENDPOINT'):
-            self._set_nested('llm_providers.local_rtx3060.endpoint', ollama_endpoint)
-        if ollama_secondary := os.getenv('OLLAMA_SECONDARY_ENDPOINT'):
-            self._set_nested('llm_providers.local_ryzen.endpoint', ollama_secondary)
+        # Local LLM endpoint override
+        if llamacpp_endpoint := os.getenv('LLAMACPP_ENDPOINT'):
+            self._set_nested('llm_providers.local_llamacpp.endpoint', llamacpp_endpoint)
 
         # Notification services
         if telegram_token := os.getenv('TELEGRAM_BOT_TOKEN'):
@@ -269,6 +262,14 @@ class Config:
     def get_log_level(self) -> str:
         """Get configured log level."""
         return self.get('system.log_level', 'INFO')
+
+    def get_risk_management_config(self) -> dict:
+        """Get risk management configuration."""
+        return self.get('risk_management', {})
+
+    def get_paper_trading_config(self) -> dict:
+        """Get paper trading configuration."""
+        return self.get('paper_trading', {})
 
     def __repr__(self) -> str:
         """String representation of config."""
